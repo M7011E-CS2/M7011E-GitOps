@@ -1,9 +1,14 @@
-apiVersion: V1
+# infra/rabbitmq.yaml
+# One RabbitMQ broker for all services.
+# Secret (created by hand, never in git): rabbitmq, keys "username", "password", "url"
+# Dashboard: kubectl -n mappick port-forward svc/rabbitmq 15672:15672
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: rabbitmq
   namespace: mappick
-  lables:
+  labels:
     app: rabbitmq
 spec:
   clusterIP: None
@@ -12,25 +17,14 @@ spec:
   ports:
     - name: amqp
       port: 5672
-      target: amqp
+      targetPort: amqp
     - name: management
       port: 15672
       targetPort: management
     - name: prometheus
       port: 15692
       targetPort: prometheus
-
-# StatefulSet, not Deployment: RabbitMQ stores its data under a node name
-# built from the hostname (rabbit@rabbitmq-0). A StatefulSet keeps that
-# hostname and the same volume across restarts, so durable queues and
-# persistent messages survive.
-
-apiVersion: apps/V1
-kind:
-metadata:
-  name:
-  namespace: 
-  lables:
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -57,6 +51,10 @@ spec:
         fsGroup: 999
         seccompProfile:
           type: RuntimeDefault
+        # Uncomment if the pod crash-loops with "Permission denied"
+        # (same AppArmor workaround as postgres.yaml):
+        # appArmorProfile:
+        #   type: Unconfined
       containers:
         - name: rabbitmq
           image: rabbitmq:4-management
@@ -84,14 +82,11 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 10
             failureThreshold: 30
-          # Ready = accepts AMQP connections.
           readinessProbe:
             exec:
               command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
             periodSeconds: 10
             timeoutSeconds: 10
-          # Alive = the Erlang node responds. Lenient, so a busy broker is not
-          # killed (a restart would drop every connection).
           livenessProbe:
             exec:
               command: ["rabbitmq-diagnostics", "-q", "ping"]
@@ -104,7 +99,7 @@ spec:
               memory: 256Mi
             limits:
               cpu: "1"
-              memory: 512Mi   # RabbitMQ reads this limit and pauses publishers near it
+              memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -112,9 +107,6 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq
-  # One PersistentVolumeClaim (data-rabbitmq-0) from k3s' "local-path"
-  # StorageClass. Holds durable queues and persistent messages. NOT deleted
-  # when the StatefulSet is deleted.
   volumeClaimTemplates:
     - metadata:
         name: data
