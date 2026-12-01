@@ -13,3 +13,6 @@ secretEnv:
   DATABASE_URL:
     secretName: user-service-db
     key: DATABASE_URL
+  RABBITMQ_URL:
+    secretName: rabbitmq
+    key: url
