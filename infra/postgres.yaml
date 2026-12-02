@@ -101,6 +101,11 @@ spec:
                 secretKeyRef:
                   name: user-service-db
                   key: password
+            - name: KEYCLOAK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-db
+                  key: password
             # Subfolder, because the volume root may contain "lost+found",
             # which initdb refuses to use.
             - name: PGDATA
