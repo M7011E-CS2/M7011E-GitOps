@@ -16,3 +16,6 @@ secretEnv:
   RABBITMQ_URL:
     secretName: rabbitmq
     key: url
+  KEYCLOAK_URL:
+    secretName: keycloak
+    key: url
