@@ -1,0 +1,188 @@
+---
+# Source: rustfs/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rustfs-config
+  namespace: mappick
+  labels:
+    {}
+data:
+  RUSTFS_ADDRESS: ":9000"
+  RUSTFS_CONSOLE_ADDRESS: ":9001"
+  RUSTFS_CONSOLE_ENABLE: "true"
+  RUSTFS_OBS_LOG_DIRECTORY: ""
+  RUSTFS_OBS_LOGGER_LEVEL: "info"
+  RUSTFS_OBS_ENVIRONMENT: "production"
+  RUSTFS_REGION: "eu-north-1"
+  RUSTFS_VOLUMES: "/data"
+
+---
+# Source: rustfs/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  annotations:
+    # Never let Argo CD prune this PVC: local-path uses reclaimPolicy Delete,
+    # so pruning it would delete every stored object.
+    argocd.argoproj.io/sync-options: Prune=false
+  name: rustfs-data
+  namespace: mappick
+  labels:
+    {}
+spec:
+  accessModes: [ ReadWriteOnce ]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# Source: rustfs/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+  namespace: mappick
+  labels:
+    helm.sh/chart: rustfs-1.0.7
+    app.kubernetes.io/name: rustfs
+    app.kubernetes.io/instance: rustfs
+    app.kubernetes.io/version: "1.0.7"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  ports:
+    - name: endpoint
+      port: 9000
+      targetPort: 9000
+    - name: console
+      port: 9001
+      targetPort: 9001
+  selector:
+    app.kubernetes.io/name: rustfs
+    app.kubernetes.io/instance: rustfs
+
+---
+# Source: rustfs/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rustfs
+  namespace: mappick
+  labels:
+    helm.sh/chart: rustfs-1.0.7
+    app.kubernetes.io/name: rustfs
+    app.kubernetes.io/instance: rustfs
+    app.kubernetes.io/version: "1.0.7"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rustfs
+      app.kubernetes.io/instance: rustfs
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rustfs
+        app.kubernetes.io/instance: rustfs
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        []
+      affinity:
+      priorityClassName: 
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: init-step
+          image: "busybox:stable"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /data
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: rustfs
+          image: "rustfs/rustfs:1.0.7"
+          command: ["/usr/bin/rustfs"]
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+          ports:
+            - name: endpoint
+              containerPort: 9000
+            - name: console
+              containerPort: 9001
+          envFrom:
+            - configMapRef:
+                name: rustfs-config
+            - secretRef:
+                name: rustfs
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          # Startup: allows up to 30 x 10s = 5 minutes on the slow node.
+          # Liveness/readiness only start once this succeeds.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 9000
+              scheme: HTTP
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+              scheme: HTTP
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+              scheme: HTTP
+            periodSeconds: 5
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: rustfs-data
