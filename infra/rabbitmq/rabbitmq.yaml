@@ -49,12 +49,37 @@ spec:
         runAsUser: 999
         runAsGroup: 999
         fsGroup: 999
+        # Default (Always) makes every file group-accessible on each mount, and
+        # RabbitMQ refuses to start with a group-accessible Erlang cookie.
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
         # Uncomment if the pod crash-loops with "Permission denied"
         # (same AppArmor workaround as postgres.yaml):
         # appArmorProfile:
         #   type: Unconfined
+      initContainers:
+        # Repairs the cookie if it is already group-accessible.
+        - name: fix-cookie-permissions
+          image: rabbitmq:4-management
+          command:
+            - sh
+            - -c
+            - 'f=/var/lib/rabbitmq/.erlang.cookie; if [ -f "$f" ]; then chmod 600 "$f"; fi'
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
       containers:
         - name: rabbitmq
           image: rabbitmq:4-management
