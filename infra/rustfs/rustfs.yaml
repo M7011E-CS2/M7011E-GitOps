@@ -1,5 +1,11 @@
+# infra/rustfs/rustfs.yaml
+# One RustFS (S3-compatible object storage) server for all services.
+# Rendered once from the rustfs/rustfs Helm chart 1.0.7 (standalone mode,
+# existing secret, no ingress), then maintained by hand.
+# Secret (created by hand, never in git): rustfs, keys "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"
+# Services connect to: http://rustfs.mappick.svc.cluster.local:9000 (region eu-north-1)
+# Console: kubectl -n mappick port-forward svc/rustfs 9001:9001
 ---
-# Source: rustfs/templates/configmap.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -18,7 +24,6 @@ data:
   RUSTFS_VOLUMES: "/data"
 
 ---
-# Source: rustfs/templates/pvc.yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -38,7 +43,6 @@ spec:
       storage: 10Gi
 
 ---
-# Source: rustfs/templates/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
@@ -64,7 +68,6 @@ spec:
     app.kubernetes.io/instance: rustfs
 
 ---
-# Source: rustfs/templates/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
