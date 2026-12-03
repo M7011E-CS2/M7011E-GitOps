@@ -1,4 +1,4 @@
-# infra/rabbitmq.yaml
+# infra/rabbitmq/rabbitmq.yaml
 # One RabbitMQ broker for all services.
 # Secret (created by hand, never in git): rabbitmq, keys "username", "password", "url"
 # Dashboard: kubectl -n mappick port-forward svc/rabbitmq 15672:15672
@@ -66,6 +66,7 @@ spec:
             - name: prometheus
               containerPort: 15692
           env:
+            # USER/PASS only apply when the volume is first created; changing the secret later does not change the broker's user.
             - name: RABBITMQ_DEFAULT_USER
               valueFrom:
                 secretKeyRef:

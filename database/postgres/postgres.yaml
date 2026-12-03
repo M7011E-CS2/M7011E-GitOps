@@ -1,4 +1,4 @@
-# deploy/infra/postgres.yaml
+# database/postgres/postgres.yaml
 # One shared PostgreSQL server for all services. Each service gets its OWN
 # database + user (AGENTS.md rule 1), created by the init script below.
 #

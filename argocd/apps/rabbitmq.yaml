@@ -1,0 +1,32 @@
+# Argo CD Application for the shared RabbitMQ broker (StatefulSet, Service).
+# Plain manifests in infra/rabbitmq/, no Helm.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rabbitmq
+  namespace: argocd
+  # No finalizer on purpose: it stores messages, so deleting this Application must
+  # not delete the running resources.
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
+    targetRevision: main
+    path: infra/rabbitmq
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mappick
+  syncPolicy:
+    automated:
+      # No prune on purpose: it stores messages, so moving or removing a manifest in
+      # git must not delete the running resource.
+      prune: false
+      selfHeal: true   # undo manual changes made in the cluster
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

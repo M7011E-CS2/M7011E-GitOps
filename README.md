@@ -17,16 +17,26 @@ argocd/
   apps/                  One Argo CD Application per file.
     frontend.yaml          -> charts/nest-service + values/frontend.yaml
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
-    infra.yaml             -> infra/ (plain manifests)
+    postgres.yaml          -> database/postgres
+    rabbitmq.yaml          -> infra/rabbitmq
+    keycloak.yaml          -> infra/keycloak
+    certificate.yaml       -> infra/certificate
 charts/
   nest-service/          Generic Helm chart shared by every service
                          (Deployment, Service, Ingress, Traefik Middleware).
 values/
   <service>.yaml         Per-service overrides for the generic chart.
+database/
+  postgres/              Shared PostgreSQL 17 StatefulSet + init script.
 infra/
-  certificate.yaml       Shared TLS certificate (secret cs2-tls) for the host.
-  postgres.yaml          Shared PostgreSQL 17 StatefulSet + init script.
+  rabbitmq/              Shared RabbitMQ broker.
+  keycloak/              Keycloak (stores its data in Postgres).
+  certificate/           Shared TLS certificate (secret cs2-tls) for the host.
 ```
+
+**Where things go:** `database/` = databases, `infra/<name>/` = shared components we didn't write, `values/` = our services.
+
+Each shared component has its own folder and its own Argo CD Application. Argo CD's directory source is not recursive, so each Application points at exactly one folder. Don't put manifests directly in `database/` or `infra/`, because nothing applies them there.
 
 > Comments in some manifests say `deploy/...` (e.g. `deploy/values/frontend.yaml`). These files used to sit in a `deploy/` folder of the app repo. In this repo the same paths start at the root.
 
@@ -42,7 +52,7 @@ push to M7011E-MapPicker
 
 All Applications use automated sync with:
 
-- `prune: true`: anything removed from git is deleted from the cluster.
+- `prune: true`: anything removed from git is deleted from the cluster. **Exception:** `postgres` and `rabbitmq` use `prune: false` because they store data.
 - `selfHeal: true`: manual changes made with `kubectl edit` are reverted. **Change things here, not in the cluster.**
 - Retries: up to 5 attempts with backoff (10s, doubling, capped at 3m).
 
@@ -59,7 +69,7 @@ Prerequisites: Argo CD installed in the `argocd` namespace, and cert-manager ins
    kubectl apply -n argocd -f argocd/root-app.yaml
    ```
 
-   The root app (`mappick-root`) reads `argocd/apps/` and creates the `frontend`, `user-service` and `infra` Applications. These then deploy everything else.
+   The root app (`mappick-root`) reads `argocd/apps/` and creates one Application per file: `frontend`, `user-service`, `postgres`, `rabbitmq`, `keycloak` and `certificate`. These then deploy everything else.
 
 3. Watch progress:
 
@@ -68,7 +78,7 @@ Prerequisites: Argo CD installed in the `argocd` namespace, and cert-manager ins
    kubectl get pods -n mappick
    ```
 
-The root app deliberately has **no** finalizer. Deleting it does not delete the services. Each child Application **does** have the `resources-finalizer`, so deleting a child Application also deletes its Kubernetes resources.
+The root app deliberately has **no** finalizer. Deleting it does not delete the services. Child Applications for stateless components **do** have the `resources-finalizer`, so deleting one also deletes its Kubernetes resources. The stateful ones (`postgres`, `rabbitmq`) have no finalizer, so deleting the Application leaves their resources running.
 
 ## Secrets
 
@@ -110,7 +120,7 @@ Each service is the same chart rendered with its own values file. The Helm relea
 | `ingress.host`             | `cs2.group-3-m7011e-ltu.se`   |                                                                       |
 | `ingress.path`             | —                             | **Required** when ingress is enabled, e.g. `/api/users`               |
 | `ingress.stripPrefix`      | `true`                        | Traefik strips the prefix: `/api/users/health` → `/health`            |
-| `ingress.tls.secretName`   | `cs2-tls`                     | Shared certificate from `infra/certificate.yaml`                      |
+| `ingress.tls.secretName`   | `cs2-tls`                     | Shared certificate from `infra/certificate/certificate.yaml`                      |
 | `ingress.tls.clusterIssuer`| `""`                          | Leave empty, because the shared Certificate requests the cert          |
 | `probes.path`              | `/health`                     | Used by both liveness and readiness probes                            |
 | `resources`                | 50m/128Mi req, 500m/256Mi lim |                                                                       |
@@ -130,19 +140,26 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | `frontend`     | `ghcr.io/m7011e-cs2/frontend`      | `/`           | 8080 | `/`          |
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
 
-## Shared infrastructure (`infra/`)
+## Shared components (`database/` and `infra/`)
 
-These are plain manifests applied by the `infra` Argo CD app.
+These are plain manifests. Each folder is applied by its own Argo CD app:
+
+| Application   | Path                | Prune | Finalizer | Why                                       |
+| ------------- | ------------------- | ----- | --------- | ----------------------------------------- |
+| `postgres`    | `database/postgres` | no    | no        | Stores data                               |
+| `rabbitmq`    | `infra/rabbitmq`    | no    | no        | Stores messages                           |
+| `keycloak`    | `infra/keycloak`    | yes   | yes       | Stateless, its data is in Postgres        |
+| `certificate` | `infra/certificate` | yes   | yes       | cert-manager can issue it again           |
 
 ### TLS certificate
 
-[infra/certificate.yaml](infra/certificate.yaml) requests **one** certificate (`cs2-tls`) for the host. Every Ingress reuses it. It is not created per Ingress because Let's Encrypt allows only 5 duplicate certificates per week.
+[infra/certificate/certificate.yaml](infra/certificate/certificate.yaml) requests **one** certificate (`cs2-tls`) for the host. Every Ingress reuses it. It is not created per Ingress because Let's Encrypt allows only 5 duplicate certificates per week.
 
 It currently uses `letsencrypt-staging`, so browsers will show an untrusted certificate. When staging works, switch `issuerRef.name` to `letsencrypt-prod`.
 
 ### PostgreSQL
 
-[infra/postgres.yaml](infra/postgres.yaml) runs a single PostgreSQL 17 instance shared by all services. Each service gets its **own database and user**.
+[database/postgres/postgres.yaml](database/postgres/postgres.yaml) runs a single PostgreSQL 17 instance shared by all services. Each service gets its **own database and user**.
 
 - In-cluster address: `postgres.mappick.svc.cluster.local:5432`
 - Storage: 5Gi PVC `data-postgres-0` (k3s `local-path`). The PVC survives pod restarts and is **not** deleted with the StatefulSet.
@@ -159,9 +176,17 @@ It currently uses `letsencrypt-staging`, so browsers will show an untrusted cert
 3. Copy `argocd/apps/user-service.yaml` to `argocd/apps/<service>.yaml`, then change `metadata.name`, `helm.releaseName` and `valueFiles`.
 4. Push to `main`. The root app picks up the new Application automatically.
 
+### Add a new shared component
+
+1. Create a folder with its manifests: `database/<name>/` for a database, `infra/<name>/` for anything else we didn't write.
+2. Copy an Application in `argocd/apps/` to `argocd/apps/<name>.yaml`, then change `metadata.name`, `path` and the comments:
+   - **Stateful** (stores data): copy `postgres.yaml`. `prune: false` and **no** finalizer.
+   - **Stateless:** copy `keycloak.yaml`. `prune: true` with the finalizer.
+3. Create any secrets it needs by hand, then push to `main`. The root app picks up the new Application automatically.
+
 ### Give a service its own database
 
-1. Add a `CREATE USER` / `CREATE DATABASE` block and its password env var to `infra/postgres.yaml`. This only covers fresh volumes.
+1. Add a `CREATE USER` / `CREATE DATABASE` block and its password env var to `database/postgres/postgres.yaml`. This only covers fresh volumes.
 2. On the **running** server, create the user and database by hand, because the init script will not run again:
 
    ```sh
@@ -172,7 +197,7 @@ It currently uses `letsencrypt-staging`, so browsers will show an untrusted cert
 
 ### Remove a service
 
-Delete its file in `argocd/apps/` and push. The root app prunes the Application, and the finalizer deletes its resources.
+Delete its file in `argocd/apps/` and push. The root app prunes the Application, and the finalizer deletes its resources. This does not apply to `postgres` and `rabbitmq`: they have no finalizer, so their resources keep running and must be deleted by hand.
 
 ## Troubleshooting
 

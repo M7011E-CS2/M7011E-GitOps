@@ -1,6 +1,6 @@
 # App-of-apps: the ONLY manifest applied by hand
-#   kubectl apply -n argocd -f deploy/argocd/root-app.yaml
-# It watches deploy/argocd/apps/ and creates one Argo CD Application per file.
+#   kubectl apply -n argocd -f argocd/root-app.yaml
+# It watches argocd/apps/ and creates one Argo CD Application per file.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
