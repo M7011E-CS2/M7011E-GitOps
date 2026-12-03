@@ -27,6 +27,13 @@ data:
     CREATE USER user_service WITH PASSWORD :'pw';
     CREATE DATABASE user_service OWNER user_service;
     SQL
+
+    set -euo pipefail
+    psql -v ON_ERROR_STOP=1 -v pw="$KEYCLOAK_DB_PASSWORD" \
+          --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+    CREATE USER keycloak WITH PASSWORD :'pw';
+    CREATE DATABASE keycloak OWNER keycloak;
+    SQL
 ---
 # Headless Service: gives the StatefulSet pod a stable DNS name "postgres".
 apiVersion: v1
