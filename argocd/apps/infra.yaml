@@ -1,14 +1,14 @@
-# Argo CD Application for shared cluster resources in deploy/infra/
+# Argo CD Application for shared cluster resources in infra/
 # (plain manifests, no Helm), e.g. the cs2-tls Certificate that every
-# service's Ingress uses. Without this app nothing applies deploy/infra/.
+# service's Ingress uses. Without this app nothing applies infra/.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: infra
   namespace: argocd
-  # When this Application is deleted, also delete the Kubernetes resources it created.
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
+  # No finalizer on purpose: mappick-root deletes this Application when its file
+  # is removed from git. With the finalizer, that would cascade-delete Postgres,
+  # RabbitMQ and Keycloak. Without it, their resources stay in the cluster.
 spec:
   project: default
   source:
@@ -20,7 +20,9 @@ spec:
     namespace: mappick
   syncPolicy:
     automated:
-      prune: true      # delete resources that were removed from git
+      # No prune on purpose: moving a manifest out of infra/ must not delete the
+      # running resource (Postgres and RabbitMQ store data).
+      prune: false
       selfHeal: true   # undo manual changes made in the cluster
     syncOptions:
       - CreateNamespace=true
