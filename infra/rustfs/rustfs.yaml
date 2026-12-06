@@ -1,10 +1,8 @@
 # infra/rustfs/rustfs.yaml
 # One RustFS (S3-compatible object storage) server for all services.
 # Rendered once from the rustfs/rustfs Helm chart 1.0.7 (standalone mode,
-# existing secret, no ingress), then maintained by hand.
 # Secret (created by hand, never in git): rustfs, keys "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"
 # Services connect to: http://rustfs.mappick.svc.cluster.local:9000 (region eu-north-1)
-# Console: kubectl -n mappick port-forward svc/rustfs 9001:9001
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -189,3 +187,31 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: rustfs-data
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rustfs
+  namespace: mappick
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: rustfs.group-3-m7011e-ltu.se
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: rustfs     
+            port:
+              name: console
+  tls:
+  - hosts:
+    - rustfs.group-3-m7011e-ltu.se
+    secretName: rustfs-tls
