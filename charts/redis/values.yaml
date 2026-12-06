@@ -1,0 +1,14 @@
+image:
+  repository: redis
+  tag: 7-alpine
+
+maxMemory: 128mb
+evictionPolicy: allkeys-lru
+
+resources:
+  requests: { memory: 64Mi, cpu: 50m }
+  limits:   { memory: 192Mi }
+
+auth:
+  enabled: true
+  password: ""        # set via Argo/secret, don't commit a real one
