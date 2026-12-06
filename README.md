@@ -88,6 +88,7 @@ Secrets are created by hand in the `mappick` namespace and must exist before the
 | ----------------- | -------------------------- | ------------------------------------------------------------- |
 | `postgres-admin`  | `password`                 | Postgres superuser `postgres`                                 |
 | `user-service-db` | `password`, `DATABASE_URL` | Postgres init script (`password`), user-service (`DATABASE_URL`) |
+| `rustfs`          | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`, `RUSTFS_IDENTITY_OPENID_CLIENT_SECRET` | RustFS root credentials and the Keycloak `rustfs-console` client secret |
 | `ghcr-pull` (optional) | docker-registry       | Only if the GHCR packages are private. Set `imagePullSecrets` |
 
 ```sh
@@ -102,6 +103,14 @@ kubectl -n mappick create secret generic user-service-db \
 ```
 
 URL-encode the password inside `DATABASE_URL` if it contains special characters.
+
+To add the Keycloak client secret to an existing `rustfs` Secret (copy it from Keycloak: realm `infra` → Clients → `rustfs-console` → Credentials), then restart RustFS so it reads it:
+
+```sh
+kubectl -n mappick patch secret rustfs --type merge \
+  -p '{"stringData":{"RUSTFS_IDENTITY_OPENID_CLIENT_SECRET":"<client secret>"}}'
+kubectl -n mappick rollout restart deployment rustfs
+```
 
 ## The generic chart: `charts/nest-service`
 
@@ -156,6 +165,14 @@ These are plain manifests. Each folder is applied by its own Argo CD app:
 [infra/certificate/certificate.yaml](infra/certificate/certificate.yaml) requests **one** certificate (`cs2-tls`) for the host. Every Ingress reuses it. It is not created per Ingress because Let's Encrypt allows only 5 duplicate certificates per week.
 
 It currently uses `letsencrypt-staging`, so browsers will show an untrusted certificate. When staging works, switch `issuerRef.name` to `letsencrypt-prod`.
+
+### RustFS: Keycloak SSO
+
+The RustFS Console (`https://rustfs.group-3-m7011e-ltu.se/rustfs/console/`) signs in through Keycloak (realm `infra`, confidential client `rustfs-console`). The OIDC settings are in the `rustfs-config` ConfigMap in [infra/rustfs/rustfs.yaml](infra/rustfs/rustfs.yaml). The client secret is in the `rustfs` Secret (see [Secrets](#secrets)).
+
+RustFS maps each value in the token's `groups` claim to a RustFS policy **with the same name**. Members of the Keycloak group `RustFSAdmins` need a RustFS policy named exactly `RustFSAdmins` (e.g. a copy of `consoleAdmin`). Create it once in the Console while signed in with the root access key.
+
+RustFS must trust Keycloak's TLS certificate, so the Keycloak Ingress has to use `letsencrypt-prod`. A staging certificate fails with `x509: certificate signed by unknown authority`.
 
 ### PostgreSQL
 
