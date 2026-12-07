@@ -3,7 +3,7 @@
 # (No blank lines: yq rewrites the file on each bump and would remove them.)
 image:
   repository: ghcr.io/m7011e-cs2/frontend
-  tag: "1c0ecd8abfd07ff3fb8cea74f7ab64bf0fce6545"
+  tag: "ca69b575a26839073dcfb63035e6810fbea22181"
 containerPort: 8080
 probes:
   path: /
