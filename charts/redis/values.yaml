@@ -11,4 +11,5 @@ resources:
 
 auth:
   enabled: true
-  password: ""        # set via Argo/secret, don't commit a real one
+  # Secret created by hand (never in git), key "password". See README.md -> Secrets.
+  existingSecret: redis

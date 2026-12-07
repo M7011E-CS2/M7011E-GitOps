@@ -26,7 +26,7 @@ spec:
           env:
             - name: REDIS_PASSWORD
               valueFrom:
-                secretKeyRef: { name: {{ .Release.Name }}-auth, key: password }
+                secretKeyRef: { name: {{ required "auth.existingSecret is required" .Values.auth.existingSecret }}, key: password }
           {{- end }}
           ports: [{ containerPort: 6379 }]
           readinessProbe:

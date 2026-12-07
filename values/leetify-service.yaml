@@ -1,0 +1,23 @@
+# leetify-service values for the generic chart deploy/charts/nest-service.
+# Stateless: no database. Redis is only a cache; work arrives over RabbitMQ.
+# image.tag is updated automatically by .github/workflows/build.yml — do not edit by hand.
+# (No blank lines: yq rewrites the file on each bump and would remove them.)
+image:
+  repository: ghcr.io/m7011e-cs2/leetify-service
+  tag: "blank"
+env:
+  NODE_ENV: production
+  LEETIFY_BASE_URL: https://api-public.cs-prod.leetify.com
+  LEETIFY_TIMEOUT_MS: "5000"
+ingress:
+  enabled: true
+  # Traefik strips this prefix, so /api/leetify/players/... reaches the app as /players/...
+  path: /api/leetify
+secretEnv:
+  RABBITMQ_URL:
+    secretName: rabbitmq
+    key: url
+  # Created by hand together with the Redis password, see infra notes in README.md.
+  REDIS_URL:
+    secretName: redis
+    key: url
