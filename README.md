@@ -69,7 +69,7 @@ Prerequisites: Argo CD installed in the `argocd` namespace, and cert-manager ins
    kubectl apply -n argocd -f argocd/root-app.yaml
    ```
 
-   The root app (`mappick-root`) reads `argocd/apps/` and creates one Application per file: `frontend`, `user-service`, `postgres`, `rabbitmq`, `keycloak` and `certificate`. These then deploy everything else.
+   The root app (`mappick-root`) reads `argocd/apps/` and creates one Application per file: `frontend`, `user-service`, `leetify-service`, `redis`, `postgres`, `rabbitmq`, `keycloak` and `certificate`. These then deploy everything else.
 
 3. Watch progress:
 
@@ -89,6 +89,7 @@ Secrets are created by hand in the `mappick` namespace and must exist before the
 | `postgres-admin`  | `password`                 | Postgres superuser `postgres`                                 |
 | `user-service-db` | `password`, `DATABASE_URL` | Postgres init script (`password`), user-service (`DATABASE_URL`) |
 | `rustfs`          | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`, `RUSTFS_IDENTITY_OPENID_CLIENT_SECRET` | RustFS root credentials and the Keycloak `rustfs-console` client secret |
+| `redis`           | `password`, `url`          | Redis password (`password`), leetify-service (`url`)           |
 | `ghcr-pull` (optional) | docker-registry       | Only if the GHCR packages are private. Set `imagePullSecrets` |
 
 ```sh
@@ -100,6 +101,10 @@ kubectl -n mappick create secret generic postgres-admin \
 kubectl -n mappick create secret generic user-service-db \
   --from-literal=password='<user_service password>' \
   --from-literal=DATABASE_URL='postgresql://user_service:<user_service password>@postgres.mappick.svc.cluster.local:5432/user_service'
+
+kubectl -n mappick create secret generic redis \
+  --from-literal=password='<redis password>' \
+  --from-literal=url='redis://:<redis password>@redis.mappick.svc.cluster.local:6379'
 ```
 
 URL-encode the password inside `DATABASE_URL` if it contains special characters.

@@ -1,22 +1,27 @@
+# Argo CD Application for Redis (cache only, for leetify-service). Chart: charts/redis.
+# The password comes from the hand-made Secret "redis" (keys "password", "url"), never from git.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: redis
   namespace: argocd
+  # Cache only, everything in it can be refetched, so deleting the Application may delete Redis.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: https://github.com/M7011E-CS2/M7011E-MapPicker.git
+    repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
     path: charts/redis
     helm:
       releaseName: redis
-      valuesObject:
-        auth:
-          password: <see note below>
   destination:
     server: https://kubernetes.default.svc
     namespace: mappick
   syncPolicy:
-    automated: { prune: true, selfHeal: true }
-    syncOptions: [CreateNamespace=true]
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
