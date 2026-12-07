@@ -3,7 +3,7 @@
 # (No blank lines: yq rewrites the file on each bump and would remove them.)
 image:
   repository: ghcr.io/m7011e-cs2/user-service
-  tag: "ca69b575a26839073dcfb63035e6810fbea22181"
+  tag: "d9ce16f792820e2d72f6a631f94b4ac4b97540a9"
 env:
   NODE_ENV: production
 ingress:
