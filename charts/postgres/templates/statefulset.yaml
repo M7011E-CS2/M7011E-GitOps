@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "postgres.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "postgres.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      # Only the selector labels: changing pod labels would restart Postgres.
+      labels:
+        {{- include "postgres.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- if .Values.appArmorUnconfined }}
+        appArmorProfile:
+          type: Unconfined
+        {{- end }}
+      containers:
+        - name: postgres
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          {{- if ne .Values.image.pullPolicy "IfNotPresent" }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- end }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "adminSecret is required" .Values.adminSecret }}
+                  key: password
+            # Read by the init script, one per entry in .Values.databases.
+            {{- range .Values.databases }}
+            - name: {{ include "postgres.passwordEnv" .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "databases[].secretName is required" .secretName }}
+                  key: password
+            {{- end }}
+            # Subfolder, because the volume root may contain "lost+found",
+            # which initdb refuses to use.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          # Startup: first boot (initdb) and crash recovery can take minutes on a
+          # slow disk. Liveness/readiness only start once this succeeds.
+          # Allows up to 30 x 10s = 5 minutes.
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: {{ .Release.Name }}-init
+  # PVC data-postgres-0 (k3s "local-path"). Survives pod restarts and is NOT
+  # deleted with the StatefulSet. Kubernetes does not allow changing this block
+  # on an existing StatefulSet.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}

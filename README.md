@@ -17,26 +17,25 @@ argocd/
   apps/                  One Argo CD Application per file.
     frontend.yaml          -> charts/nest-service + values/frontend.yaml
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
-    postgres.yaml          -> database/postgres
+    postgres.yaml          -> charts/postgres
     rabbitmq.yaml          -> charts/rabbitmq
     keycloak.yaml          -> infra/keycloak
     certificate.yaml       -> infra/certificate
 charts/
   nest-service/          Generic Helm chart shared by every service
                          (Deployment, Service, Ingress, Traefik Middleware).
+  postgres/              Shared PostgreSQL 17 (StatefulSet + headless Service + init script).
   rabbitmq/              Shared RabbitMQ broker (StatefulSet + headless Service).
 values/
   <service>.yaml         Per-service overrides for the generic chart.
-database/
-  postgres/              Shared PostgreSQL 17 StatefulSet + init script.
 infra/
   keycloak/              Keycloak (stores its data in Postgres).
   certificate/           Shared TLS certificate (secret cs2-tls) for the host.
 ```
 
-**Where things go:** `database/` = databases, `infra/<name>/` = shared components we didn't write, `values/` = our services.
+**Where things go:** `charts/<name>/` = Helm charts (our services' generic chart and the stateful shared components), `infra/<name>/` = plain manifests for other shared components, `values/` = our services.
 
-Each shared component has its own folder and its own Argo CD Application. Argo CD's directory source is not recursive, so each Application points at exactly one folder. Don't put manifests directly in `database/` or `infra/`, because nothing applies them there.
+Each shared component has its own folder and its own Argo CD Application. Argo CD's directory source is not recursive, so each Application points at exactly one folder. Don't put manifests directly in `infra/`, because nothing applies them there.
 
 > Comments in some manifests say `deploy/...` (e.g. `deploy/values/frontend.yaml`). These files used to sit in a `deploy/` folder of the app repo. In this repo the same paths start at the root.
 
@@ -154,13 +153,13 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | `frontend`     | `ghcr.io/m7011e-cs2/frontend`      | `/`           | 8080 | `/`          |
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
 
-## Shared components (`database/` and `infra/`)
+## Shared components
 
-These are plain manifests. Each folder is applied by its own Argo CD app:
+Each is applied by its own Argo CD app. `postgres` and `rabbitmq` are Helm charts; their release name must never change, because it names the StatefulSet, its PVC and its DNS name.
 
 | Application   | Path                | Prune | Finalizer | Why                                       |
 | ------------- | ------------------- | ----- | --------- | ----------------------------------------- |
-| `postgres`    | `database/postgres` | no    | no        | Stores data                               |
+| `postgres`    | `charts/postgres` (Helm, release name must stay `postgres`) | no    | no        | Stores data                               |
 | `rabbitmq`    | `charts/rabbitmq` (Helm, release name must stay `rabbitmq`) | no    | no        | Stores messages                           |
 | `keycloak`    | `infra/keycloak`    | yes   | yes       | Stateless, its data is in Postgres        |
 | `certificate` | `infra/certificate` | yes   | yes       | cert-manager can issue it again           |
@@ -181,13 +180,13 @@ RustFS must trust Keycloak's TLS certificate, so the Keycloak Ingress has to use
 
 ### PostgreSQL
 
-[database/postgres/postgres.yaml](database/postgres/postgres.yaml) runs a single PostgreSQL 17 instance shared by all services. Each service gets its **own database and user**.
+[charts/postgres](charts/postgres) runs a single PostgreSQL 17 instance shared by all services. Each service gets its **own database and user**, listed under `databases` in [charts/postgres/values.yaml](charts/postgres/values.yaml).
 
 - In-cluster address: `postgres.mappick.svc.cluster.local:5432`
 - Storage: 5Gi PVC `data-postgres-0` (k3s `local-path`). The PVC survives pod restarts and is **not** deleted with the StatefulSet.
-- The `postgres-init` ConfigMap script creates the `user_service` user and database. It runs **only on first start with an empty volume**.
+- The `postgres-init` ConfigMap script creates one user and database per `databases` entry (currently `user_service` and `keycloak`). It runs **only on first start with an empty volume**.
 - The startup probe allows up to 5 minutes for initdb or crash recovery before liveness checks begin.
-- **Known workaround:** the pod runs with `appArmorProfile: Unconfined`. On the node (Ubuntu 26.04, kernel 7.0), containerd's default AppArmor profile blocks signals between processes in the same container, and that makes Postgres crash-loop. Remove the workaround once the node is fixed.
+- **Known workaround:** the pod runs with `appArmorProfile: Unconfined` (`appArmorUnconfined: true` in the values). On the node (Ubuntu 26.04, kernel 7.0), containerd's default AppArmor profile blocks signals between processes in the same container, and that makes Postgres crash-loop. Set it to `false` once the node is fixed.
 
 ## Common tasks
 
@@ -200,7 +199,7 @@ RustFS must trust Keycloak's TLS certificate, so the Keycloak Ingress has to use
 
 ### Add a new shared component
 
-1. Create a folder with its manifests: `database/<name>/` for a database, `infra/<name>/` for anything else we didn't write.
+1. Create a folder with its manifests: `charts/<name>/` for a Helm chart, `infra/<name>/` for plain manifests.
 2. Copy an Application in `argocd/apps/` to `argocd/apps/<name>.yaml`, then change `metadata.name`, `path` and the comments:
    - **Stateful** (stores data): copy `postgres.yaml`. `prune: false` and **no** finalizer.
    - **Stateless:** copy `keycloak.yaml`. `prune: true` with the finalizer.
@@ -208,14 +207,15 @@ RustFS must trust Keycloak's TLS certificate, so the Keycloak Ingress has to use
 
 ### Give a service its own database
 
-1. Add a `CREATE USER` / `CREATE DATABASE` block and its password env var to `database/postgres/postgres.yaml`. This only covers fresh volumes.
-2. On the **running** server, create the user and database by hand, because the init script will not run again:
+1. Create a `<service>-db` secret with `password` and `DATABASE_URL` (it must exist before Postgres restarts).
+2. Add `{ name: <db_name>, secretName: <service>-db }` under `databases` in `charts/postgres/values.yaml`. Postgres restarts once to pick up the new password env var. This only covers fresh volumes.
+3. On the **running** server, create the user and database by hand, because the init script will not run again:
 
    ```sh
    kubectl -n mappick exec -it postgres-0 -- psql -U postgres
    ```
 
-3. Create a `<service>-db` secret with `password` and `DATABASE_URL`, then reference it in the service's `secretEnv`.
+4. Reference the secret's `DATABASE_URL` in the service's `secretEnv`.
 
 ### Remove a service
 

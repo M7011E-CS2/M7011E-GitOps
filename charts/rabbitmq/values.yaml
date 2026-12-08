@@ -47,5 +47,5 @@ securityContext:
     drop: ["ALL"]
 
 # Set to true if the pod crash-loops with "Permission denied"
-# (same AppArmor workaround as database/postgres/postgres.yaml).
+# (same AppArmor workaround as charts/postgres).
 appArmorUnconfined: false

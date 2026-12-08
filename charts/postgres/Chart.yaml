@@ -1,0 +1,6 @@
+apiVersion: v2
+name: postgres
+description: Shared PostgreSQL server for MapPick (single-node StatefulSet, headless Service, init script)
+type: application
+version: 0.1.0        # chart version, bump when you change templates
+appVersion: "17"
