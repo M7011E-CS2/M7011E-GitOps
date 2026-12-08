@@ -1,5 +1,5 @@
 # Argo CD Application for the shared PostgreSQL server (StatefulSet, Service, init script).
-# Plain manifests in database/postgres/, no Helm.
+# Chart: charts/postgres. releaseName must stay "postgres" (it names the PVC and the DNS name).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,7 +12,9 @@ spec:
   source:
     repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
-    path: database/postgres
+    path: charts/postgres
+    helm:
+      releaseName: postgres
   destination:
     server: https://kubernetes.default.svc
     namespace: mappick

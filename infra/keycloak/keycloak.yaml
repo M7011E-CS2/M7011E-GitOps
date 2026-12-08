@@ -33,7 +33,7 @@ spec:
         - name: KC_DB_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: keycloak-db           # same secret postgres.yaml reads
+              name: keycloak-db           # same secret charts/postgres reads
               key: password
         # Temporary admin, only created on first start with an empty database.
         - name: KC_BOOTSTRAP_ADMIN_USERNAME

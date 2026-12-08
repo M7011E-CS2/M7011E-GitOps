@@ -1,0 +1,25 @@
+# Runs ONCE, the first time Postgres starts with an empty volume.
+# Generated from .Values.databases.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-init
+  labels:
+    {{- include "postgres.labels" . | nindent 4 }}
+data:
+  01-create-service-databases.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    # Each password is passed as a psql variable (:'pw'), which psql quotes
+    # safely: it is never concatenated into the SQL string.
+    {{- range .Values.databases }}
+    {{- if not (regexMatch "^[a-z_][a-z0-9_]*$" .name) }}
+    {{- fail (printf "databases: %q must be lowercase letters, digits and _" .name) }}
+    {{- end }}
+
+    psql -v ON_ERROR_STOP=1 -v pw="${{ include "postgres.passwordEnv" .name }}" \
+          --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+    CREATE USER {{ .name }} WITH PASSWORD :'pw';
+    CREATE DATABASE {{ .name }} OWNER {{ .name }};
+    SQL
+    {{- end }}

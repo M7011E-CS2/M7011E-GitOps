@@ -1,0 +1,51 @@
+# Shared RabbitMQ broker for all services.
+# Secret (created by hand, never in git): rabbitmq, keys "username", "password", "url"
+# Dashboard: kubectl -n mappick port-forward svc/rabbitmq 15672:15672
+#
+# The release name MUST stay "rabbitmq": it names the StatefulSet, the Service,
+# the PVC (data-rabbitmq-0) and the node's data folder (rabbit@rabbitmq-0).
+# A different name starts an empty broker.
+
+image:
+  repository: rabbitmq
+  tag: 4-management
+  pullPolicy: IfNotPresent
+
+auth:
+  # Secret created by hand, keys "username" and "password".
+  # Only read when the volume is first created: changing the secret later does
+  # not change the broker's user.
+  existingSecret: rabbitmq
+
+# Kubernetes does not allow changing volumeClaimTemplates on an existing
+# StatefulSet, so changing this makes the sync fail. Resize the PVC by hand instead.
+persistence:
+  size: 2Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 999
+  runAsGroup: 999
+  fsGroup: 999
+  # Default (Always) makes every file group-accessible on each mount, and
+  # RabbitMQ refuses to start with a group-accessible Erlang cookie.
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+# Set to true if the pod crash-loops with "Permission denied"
+# (same AppArmor workaround as charts/postgres).
+appArmorUnconfined: false

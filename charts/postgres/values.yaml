@@ -1,0 +1,65 @@
+# One shared PostgreSQL server for all services. Each service gets its OWN
+# database + user, created by the init script from the "databases" list below.
+# Services connect to: postgres.mappick.svc.cluster.local:5432
+#
+# The release name MUST stay "postgres": it names the StatefulSet, the Service
+# (DNS name) and the PVC (data-postgres-0). A different name starts an empty database.
+
+image:
+  repository: postgres
+  tag: "17"            # same major version as local/docker-compose.yml
+  pullPolicy: IfNotPresent
+
+# Superuser "postgres". Secret created by hand (never in git), key "password".
+adminSecret: postgres-admin
+
+# One database + owner per service. Each needs a hand-made Secret with key
+# "password" (see README.md -> Secrets). The password reaches the init script
+# as <NAME>_DB_PASSWORD, e.g. USER_SERVICE_DB_PASSWORD.
+#
+# The init script runs ONLY on first start with an empty volume. When you add a
+# database here, ALSO create it by hand on the running server
+# (README.md -> "Give a service its own database").
+# Adding an entry adds an env var, so Postgres restarts once (brief downtime).
+databases:
+  - name: user_service
+    secretName: user-service-db
+  - name: keycloak
+    secretName: keycloak-db
+
+# Kubernetes does not allow changing volumeClaimTemplates on an existing
+# StatefulSet, so changing this makes the sync fail. Resize the PVC by hand instead.
+persistence:
+  size: 5Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+# uid/gid 999 = the "postgres" user in the official image.
+# fsGroup makes the mounted volume writable for that user.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 999
+  runAsGroup: 999
+  fsGroup: 999
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+# WORKAROUND: on our node (Ubuntu 26.04, kernel 7.0) containerd's default
+# AppArmor profile blocks signals between processes in the SAME container
+# (`kill` -> "Permission denied", even as root). Postgres needs those signals
+# internally (checkpoints, shutdown), so it crash-loops with
+# "could not signal for checkpoint: Permission denied".
+# Only this pod is unconfined; non-root, seccomp and dropped capabilities still
+# apply. Set to false once the node's containerd/AppArmor is fixed.
+appArmorUnconfined: true

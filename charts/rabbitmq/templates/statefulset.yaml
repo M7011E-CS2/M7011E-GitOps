@@ -1,67 +1,34 @@
-# infra/rabbitmq/rabbitmq.yaml
-# One RabbitMQ broker for all services.
-# Secret (created by hand, never in git): rabbitmq, keys "username", "password", "url"
-# Dashboard: kubectl -n mappick port-forward svc/rabbitmq 15672:15672
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: rabbitmq
-  namespace: mappick
-  labels:
-    app: rabbitmq
-spec:
-  clusterIP: None
-  selector:
-    app: rabbitmq
-  ports:
-    - name: amqp
-      port: 5672
-      targetPort: amqp
-    - name: management
-      port: 15672
-      targetPort: management
-    - name: prometheus
-      port: 15692
-      targetPort: prometheus
----
+{{- $image := printf "%s:%s" .Values.image.repository .Values.image.tag }}
+{{- $secret := required "auth.existingSecret is required" .Values.auth.existingSecret }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: rabbitmq
-  namespace: mappick
+  name: {{ .Release.Name }}
   labels:
-    app: rabbitmq
+    {{- include "rabbitmq.labels" . | nindent 4 }}
 spec:
-  serviceName: rabbitmq
+  serviceName: {{ .Release.Name }}
   replicas: 1
   selector:
     matchLabels:
-      app: rabbitmq
+      {{- include "rabbitmq.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      # Only the selector labels: changing pod labels would restart the broker.
       labels:
-        app: rabbitmq
+        {{- include "rabbitmq.selectorLabels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 999
-        runAsGroup: 999
-        fsGroup: 999
-        # Default (Always) makes every file group-accessible on each mount, and
-        # RabbitMQ refuses to start with a group-accessible Erlang cookie.
-        fsGroupChangePolicy: OnRootMismatch
-        seccompProfile:
-          type: RuntimeDefault
-        # Uncomment if the pod crash-loops with "Permission denied"
-        # (same AppArmor workaround as postgres.yaml):
-        # appArmorProfile:
-        #   type: Unconfined
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- if .Values.appArmorUnconfined }}
+        appArmorProfile:
+          type: Unconfined
+        {{- end }}
       initContainers:
-        # Repairs the cookie if it is already group-accessible.
+        # Repairs the Erlang cookie if it is already group-accessible.
         - name: fix-cookie-permissions
-          image: rabbitmq:4-management
+          image: {{ $image }}
           command:
             - sh
             - -c
@@ -74,15 +41,16 @@ spec:
               cpu: 100m
               memory: 64Mi
           securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
+            {{- toYaml .Values.securityContext | nindent 12 }}
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq
       containers:
         - name: rabbitmq
-          image: rabbitmq:4-management
+          image: {{ $image }}
+          {{- if ne .Values.image.pullPolicy "IfNotPresent" }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- end }}
           ports:
             - name: amqp
               containerPort: 5672
@@ -91,16 +59,16 @@ spec:
             - name: prometheus
               containerPort: 15692
           env:
-            # USER/PASS only apply when the volume is first created; changing the secret later does not change the broker's user.
+            # Only applied when the volume is first created.
             - name: RABBITMQ_DEFAULT_USER
               valueFrom:
                 secretKeyRef:
-                  name: rabbitmq
+                  name: {{ $secret }}
                   key: username
             - name: RABBITMQ_DEFAULT_PASS
               valueFrom:
                 secretKeyRef:
-                  name: rabbitmq
+                  name: {{ $secret }}
                   key: password
           startupProbe:
             exec:
@@ -120,19 +88,14 @@ spec:
             timeoutSeconds: 15
             failureThreshold: 6
           resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              cpu: "1"
-              memory: 512Mi
+            {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
+            {{- toYaml .Values.securityContext | nindent 12 }}
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq
+  # PVC data-rabbitmq-0. Kubernetes does not allow changing this block on an
+  # existing StatefulSet.
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -140,4 +103,4 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 2Gi
+            storage: {{ .Values.persistence.size }}
