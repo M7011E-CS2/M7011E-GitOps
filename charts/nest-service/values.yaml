@@ -34,12 +34,12 @@ ingress:
   # serves its routes at "/" (e.g. /api/users/health -> /health).
   stripPrefix: true
   # All services share ONE certificate for the same host. It is created by
-  # infra/certificate/certificate.yaml (applied by the "certificate" Argo CD app), not
+  # charts/certificate (applied by the "certificate" Argo CD app), not
   # per Ingress: Let's Encrypt allows only 5 duplicate certificates per week.
   tls:
     enabled: true
     clusterIssuer: ""                 # empty = no cert-manager annotation; the shared Certificate requests it
-    secretName: cs2-tls               # secret written by infra/certificate/certificate.yaml
+    secretName: cs2-tls               # secret written by charts/certificate
 
 probes:
   path: /health

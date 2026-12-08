@@ -1,50 +1,54 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: keycloak
+  name: {{ .Release.Name }}
   labels:
-    app: keycloak
+    {{- include "keycloak.labels" . | nindent 4 }}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: keycloak
+      {{- include "keycloak.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      # Only the selector labels: changing pod labels would restart Keycloak.
       labels:
-        app: keycloak
+        {{- include "keycloak.selectorLabels" . | nindent 8 }}
     spec:
       containers:
       - name: keycloak
-        image: quay.io/keycloak/keycloak:26.8.2
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        {{- if ne .Values.image.pullPolicy "IfNotPresent" }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- end }}
         args:
         - start
         - --http-enabled=true
         - --http-port=8080
-        - --hostname=https://keycloak.group-3-m7011e-ltu.se
+        - --hostname=https://{{ required "hostname is required" .Values.hostname }}
         - --proxy-headers=xforwarded
         env:
         - name: KC_DB
           value: postgres
         - name: KC_DB_URL
-          value: "jdbc:postgresql://postgres.mappick.svc.cluster.local:5432/keycloak"
+          value: {{ .Values.database.url | quote }}
         - name: KC_DB_USERNAME
-          value: keycloak
+          value: {{ .Values.database.username }}
         - name: KC_DB_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: keycloak-db           # same secret charts/postgres reads
+              name: {{ required "database.passwordSecret is required" .Values.database.passwordSecret }}
               key: password
         # Temporary admin, only created on first start with an empty database.
         - name: KC_BOOTSTRAP_ADMIN_USERNAME
           valueFrom:
             secretKeyRef:
-              name: keycloak-admin-secret
+              name: {{ required "adminSecret is required" .Values.adminSecret }}
               key: username
         - name: KC_BOOTSTRAP_ADMIN_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: keycloak-admin-secret
+              name: {{ .Values.adminSecret }}
               key: password
         - name: KC_HEALTH_ENABLED
           value: "true"
@@ -81,51 +85,4 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 5
         resources:
-          limits:
-            cpu: "2"
-            memory: 1536Mi
-          requests:
-            cpu: 100m
-            memory: 256Mi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: keycloak
-  labels:
-    app: keycloak
-spec:
-  type: ClusterIP
-  ports:
-  - name: http
-    port: 8080
-    targetPort: http
-    protocol: TCP
-  selector:
-    app: keycloak
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: keycloak
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.tls: "true"
-spec:
-  ingressClassName: traefik
-  rules:
-  - host: keycloak.group-3-m7011e-ltu.se
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: keycloak
-            port:
-              number: 8080
-  tls:
-  - hosts:
-    - keycloak.group-3-m7011e-ltu.se
-    secretName: keycloak-tls
+          {{- toYaml .Values.resources | nindent 10 }}

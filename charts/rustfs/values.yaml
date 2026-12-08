@@ -1,0 +1,77 @@
+# One RustFS (S3-compatible object storage) server for all services.
+# Services connect to: http://rustfs.mappick.svc.cluster.local:9000 (region eu-north-1)
+#
+# Secret (created by hand, never in git): rustfs, keys "RUSTFS_ACCESS_KEY",
+# "RUSTFS_SECRET_KEY", "RUSTFS_IDENTITY_OPENID_CLIENT_SECRET". All keys become env vars.
+#
+# The release name MUST stay "rustfs": it names the PVC (rustfs-data) and is in
+# the selector labels, which Kubernetes does not allow changing.
+
+image:
+  repository: rustfs/rustfs
+  tag: "1.0.7"
+  pullPolicy: IfNotPresent
+
+initImage: "busybox:stable"
+
+# Hand-made Secret loaded with envFrom (root credentials + OIDC client secret).
+existingSecret: rustfs
+
+# Plain settings -> the rustfs-config ConfigMap -> env vars.
+config:
+  RUSTFS_ADDRESS: ":9000"
+  RUSTFS_CONSOLE_ADDRESS: ":9001"
+  RUSTFS_CONSOLE_ENABLE: "true"
+  RUSTFS_OBS_LOG_DIRECTORY: ""
+  RUSTFS_OBS_LOGGER_LEVEL: "info"
+  RUSTFS_OBS_ENVIRONMENT: "production"
+  RUSTFS_REGION: "eu-north-1"
+  RUSTFS_VOLUMES: "/data"
+  # Keycloak SSO for the RustFS Console (realm "infra", client "rustfs-console").
+  # The token's "groups" claim maps to RustFS policy names (e.g. "RustFSAdmins").
+  # The client secret is not here: it lives in the "rustfs" Secret.
+  RUSTFS_BROWSER_REDIRECT_URL: "https://rustfs.group-3-m7011e-ltu.se"
+  RUSTFS_IDENTITY_OPENID_ENABLE: "on"
+  RUSTFS_IDENTITY_OPENID_CONFIG_URL: "https://keycloak.group-3-m7011e-ltu.se/realms/infra"
+  RUSTFS_IDENTITY_OPENID_CLIENT_ID: "rustfs-console"
+  RUSTFS_IDENTITY_OPENID_SCOPES: "openid,profile,email,groups"
+  RUSTFS_IDENTITY_OPENID_REDIRECT_URI: "https://rustfs.group-3-m7011e-ltu.se/rustfs/admin/v3/oidc/callback/default"
+  RUSTFS_IDENTITY_OPENID_REDIRECT_URI_DYNAMIC: "off"
+  RUSTFS_IDENTITY_OPENID_DISPLAY_NAME: "Keycloak"
+  RUSTFS_IDENTITY_OPENID_GROUPS_CLAIM: "groups"
+  RUSTFS_IDENTITY_OPENID_EMAIL_CLAIM: "email"
+  RUSTFS_IDENTITY_OPENID_USERNAME_CLAIM: "preferred_username"
+
+persistence:
+  storageClassName: local-path
+  size: 10Gi
+
+resources:
+  limits:
+    cpu: "1"
+    memory: 1Gi
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+podSecurityContext:
+  fsGroup: 10001
+  runAsGroup: 10001
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+
+ingress:
+  enabled: true
+  className: traefik
+  host: rustfs.group-3-m7011e-ltu.se
+  clusterIssuer: letsencrypt-prod
+  tlsSecretName: rustfs-tls

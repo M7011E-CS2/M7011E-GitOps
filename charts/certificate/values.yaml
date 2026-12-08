@@ -1,0 +1,16 @@
+# ONE shared certificate for the main host. Every service Ingress (charts/nest-service,
+# ingress.tls.secretName) reuses the Secret it writes. It is not created per Ingress
+# because Let's Encrypt allows only 5 duplicate certificates per week.
+
+# Name of the Certificate and of the Secret cert-manager writes. The services'
+# Ingresses reference this Secret, so do not rename it.
+name: cs2-tls
+secretName: cs2-tls
+
+dnsNames:
+  - cs2.group-3-m7011e-ltu.se
+
+# ClusterIssuer created when cert-manager was installed.
+# letsencrypt-prod = trusted by browsers. Use letsencrypt-staging only to test
+# (untrusted, but no strict rate limits).
+issuer: letsencrypt-prod

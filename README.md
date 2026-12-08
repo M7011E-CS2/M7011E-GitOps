@@ -19,21 +19,26 @@ argocd/
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
     postgres.yaml          -> charts/postgres
     rabbitmq.yaml          -> charts/rabbitmq
-    keycloak.yaml          -> infra/keycloak
-    certificate.yaml       -> infra/certificate
+    keycloak.yaml          -> charts/keycloak
+    rustfs.yaml            -> charts/rustfs
+    redis.yaml             -> charts/redis
+    certificate.yaml       -> charts/certificate
 charts/
   nest-service/          Generic Helm chart shared by every service
                          (Deployment, Service, Ingress, Traefik Middleware).
   postgres/              Shared PostgreSQL 17 (StatefulSet + headless Service + init script).
   rabbitmq/              Shared RabbitMQ broker (StatefulSet + headless Service).
+  keycloak/              Keycloak (Deployment + Service + Ingress, stores its data in Postgres).
+  rustfs/                RustFS object storage (Deployment + PVC + Service + Ingress, Keycloak SSO).
+  redis/                 Redis cache for leetify-service.
+  certificate/           Shared TLS certificate (secret cs2-tls) for the main host.
 values/
   <service>.yaml         Per-service overrides for the generic chart.
 infra/
-  keycloak/              Keycloak (stores its data in Postgres).
-  certificate/           Shared TLS certificate (secret cs2-tls) for the host.
+  argocd-config/         Argo CD settings (Keycloak login, RBAC). Not applied by any Application yet.
 ```
 
-**Where things go:** `charts/<name>/` = Helm charts (our services' generic chart and the stateful shared components), `infra/<name>/` = plain manifests for other shared components, `values/` = our services.
+**Where things go:** `charts/<name>/` = Helm charts (our services' generic chart and the shared components), `infra/<name>/` = plain manifests (only the Argo CD config is left), `values/` = our services.
 
 Each shared component has its own folder and its own Argo CD Application. Argo CD's directory source is not recursive, so each Application points at exactly one folder. Don't put manifests directly in `infra/`, because nothing applies them there.
 
@@ -133,7 +138,7 @@ Each service is the same chart rendered with its own values file. The Helm relea
 | `ingress.host`             | `cs2.group-3-m7011e-ltu.se`   |                                                                       |
 | `ingress.path`             | —                             | **Required** when ingress is enabled, e.g. `/api/users`               |
 | `ingress.stripPrefix`      | `true`                        | Traefik strips the prefix: `/api/users/health` → `/health`            |
-| `ingress.tls.secretName`   | `cs2-tls`                     | Shared certificate from `infra/certificate/certificate.yaml`                      |
+| `ingress.tls.secretName`   | `cs2-tls`                     | Shared certificate from `charts/certificate`                                       |
 | `ingress.tls.clusterIssuer`| `""`                          | Leave empty, because the shared Certificate requests the cert          |
 | `probes.path`              | `/health`                     | Used by both liveness and readiness probes                            |
 | `resources`                | 50m/128Mi req, 500m/256Mi lim |                                                                       |
@@ -155,24 +160,26 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 
 ## Shared components
 
-Each is applied by its own Argo CD app. `postgres` and `rabbitmq` are Helm charts; their release name must never change, because it names the StatefulSet, its PVC and its DNS name.
+Each is applied by its own Argo CD app. All of them are Helm charts in `charts/`. The release name of a stateful one must never change: it names the workload, its PVC and its DNS name, and it is part of the selector, which Kubernetes does not allow changing.
 
 | Application   | Path                | Prune | Finalizer | Why                                       |
 | ------------- | ------------------- | ----- | --------- | ----------------------------------------- |
 | `postgres`    | `charts/postgres` (Helm, release name must stay `postgres`) | no    | no        | Stores data                               |
 | `rabbitmq`    | `charts/rabbitmq` (Helm, release name must stay `rabbitmq`) | no    | no        | Stores messages                           |
-| `keycloak`    | `infra/keycloak`    | yes   | yes       | Stateless, its data is in Postgres        |
-| `certificate` | `infra/certificate` | yes   | yes       | cert-manager can issue it again           |
+| `keycloak`    | `charts/keycloak`   | yes   | yes       | Stateless, its data is in Postgres        |
+| `rustfs`      | `charts/rustfs` (Helm, release name must stay `rustfs`) | no    | no        | Stores files (PVC also has `Prune=false`) |
+| `redis`       | `charts/redis`      | yes   | yes       | Cache only, can be refetched              |
+| `certificate` | `charts/certificate` | yes   | yes       | cert-manager can issue it again           |
 
 ### TLS certificate
 
-[infra/certificate/certificate.yaml](infra/certificate/certificate.yaml) requests **one** certificate (`cs2-tls`) for the host. Every Ingress reuses it. It is not created per Ingress because Let's Encrypt allows only 5 duplicate certificates per week.
+[charts/certificate](charts/certificate/values.yaml) requests **one** certificate (`cs2-tls`) for the host. Every Ingress reuses it. It is not created per Ingress because Let's Encrypt allows only 5 duplicate certificates per week.
 
-It currently uses `letsencrypt-staging`, so browsers will show an untrusted certificate. When staging works, switch `issuerRef.name` to `letsencrypt-prod`.
+It uses `letsencrypt-prod`, so browsers trust it. To test changes without hitting Let's Encrypt's rate limits, set `issuer: letsencrypt-staging` in its values first.
 
 ### RustFS: Keycloak SSO
 
-The RustFS Console (`https://rustfs.group-3-m7011e-ltu.se/rustfs/console/`) signs in through Keycloak (realm `infra`, confidential client `rustfs-console`). The OIDC settings are in the `rustfs-config` ConfigMap in [infra/rustfs/rustfs.yaml](infra/rustfs/rustfs.yaml). The client secret is in the `rustfs` Secret (see [Secrets](#secrets)).
+The RustFS Console (`https://rustfs.group-3-m7011e-ltu.se/rustfs/console/`) signs in through Keycloak (realm `infra`, confidential client `rustfs-console`). The OIDC settings are under `config` in [charts/rustfs/values.yaml](charts/rustfs/values.yaml), which becomes the `rustfs-config` ConfigMap. The client secret is in the `rustfs` Secret (see [Secrets](#secrets)).
 
 RustFS maps each value in the token's `groups` claim to a RustFS policy **with the same name**. Members of the Keycloak group `RustFSAdmins` need a RustFS policy named exactly `RustFSAdmins` (e.g. a copy of `consoleAdmin`). Create it once in the Console while signed in with the root access key.
 
