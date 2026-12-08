@@ -18,18 +18,18 @@ argocd/
     frontend.yaml          -> charts/nest-service + values/frontend.yaml
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
     postgres.yaml          -> database/postgres
-    rabbitmq.yaml          -> infra/rabbitmq
+    rabbitmq.yaml          -> charts/rabbitmq
     keycloak.yaml          -> infra/keycloak
     certificate.yaml       -> infra/certificate
 charts/
   nest-service/          Generic Helm chart shared by every service
                          (Deployment, Service, Ingress, Traefik Middleware).
+  rabbitmq/              Shared RabbitMQ broker (StatefulSet + headless Service).
 values/
   <service>.yaml         Per-service overrides for the generic chart.
 database/
   postgres/              Shared PostgreSQL 17 StatefulSet + init script.
 infra/
-  rabbitmq/              Shared RabbitMQ broker.
   keycloak/              Keycloak (stores its data in Postgres).
   certificate/           Shared TLS certificate (secret cs2-tls) for the host.
 ```
@@ -161,7 +161,7 @@ These are plain manifests. Each folder is applied by its own Argo CD app:
 | Application   | Path                | Prune | Finalizer | Why                                       |
 | ------------- | ------------------- | ----- | --------- | ----------------------------------------- |
 | `postgres`    | `database/postgres` | no    | no        | Stores data                               |
-| `rabbitmq`    | `infra/rabbitmq`    | no    | no        | Stores messages                           |
+| `rabbitmq`    | `charts/rabbitmq` (Helm, release name must stay `rabbitmq`) | no    | no        | Stores messages                           |
 | `keycloak`    | `infra/keycloak`    | yes   | yes       | Stateless, its data is in Postgres        |
 | `certificate` | `infra/certificate` | yes   | yes       | cert-manager can issue it again           |
 

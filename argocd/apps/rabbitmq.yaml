@@ -1,5 +1,5 @@
 # Argo CD Application for the shared RabbitMQ broker (StatefulSet, Service).
-# Plain manifests in infra/rabbitmq/, no Helm.
+# Chart: charts/rabbitmq. releaseName must stay "rabbitmq" (it names the PVC and the node's data).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,7 +12,9 @@ spec:
   source:
     repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
-    path: infra/rabbitmq
+    path: charts/rabbitmq
+    helm:
+      releaseName: rabbitmq
   destination:
     server: https://kubernetes.default.svc
     namespace: mappick
