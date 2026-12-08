@@ -1,5 +1,5 @@
 # Argo CD Application for the shared RustFS object storage (Deployment, Service, PVC).
-# Plain manifests in infra/rustfs/, rendered once from the rustfs Helm chart, no Helm at runtime.
+# Chart: charts/rustfs. releaseName must stay "rustfs" (it names the PVC rustfs-data and is in the selector).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,7 +12,9 @@ spec:
   source:
     repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
-    path: infra/rustfs
+    path: charts/rustfs
+    helm:
+      releaseName: rustfs
   destination:
     server: https://kubernetes.default.svc
     namespace: mappick

@@ -1,5 +1,5 @@
 # Argo CD Application for Keycloak (Deployment, Service, Ingress).
-# Plain manifests in infra/keycloak/, no Helm.
+# Chart: charts/keycloak. Stateless (data in Postgres), so it is safe to prune.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,7 +14,9 @@ spec:
   source:
     repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
-    path: infra/keycloak
+    path: charts/keycloak
+    helm:
+      releaseName: keycloak
   destination:
     server: https://kubernetes.default.svc
     namespace: mappick

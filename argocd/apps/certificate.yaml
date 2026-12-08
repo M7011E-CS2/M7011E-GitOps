@@ -1,5 +1,5 @@
 # Argo CD Application for the cs2-tls Certificate that every service's Ingress uses.
-# Plain manifests in infra/certificate/, no Helm.
+# Chart: charts/certificate.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,7 +14,9 @@ spec:
   source:
     repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
-    path: infra/certificate
+    path: charts/certificate
+    helm:
+      releaseName: certificate
   destination:
     server: https://kubernetes.default.svc
     namespace: mappick

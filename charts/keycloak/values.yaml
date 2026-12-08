@@ -1,0 +1,39 @@
+# Keycloak. Stateless: all realms, clients and users live in the "keycloak"
+# database on the shared Postgres (charts/postgres -> databases).
+#
+# Secrets (created by hand, never in git, see README.md -> Secrets):
+#   keycloak-db            key "password"               same secret charts/postgres reads
+#   keycloak-admin-secret  keys "username", "password"  temporary admin, first start only
+
+image:
+  repository: quay.io/keycloak/keycloak
+  tag: "26.8.2"
+  pullPolicy: IfNotPresent
+
+# Public URL. Also used as the token issuer, so changing it breaks every client
+# (Argo CD, RustFS Console) until their OIDC settings are updated.
+hostname: keycloak.group-3-m7011e-ltu.se
+
+database:
+  url: "jdbc:postgresql://postgres.mappick.svc.cluster.local:5432/keycloak"
+  username: keycloak
+  passwordSecret: keycloak-db       # key "password"
+
+# Temporary admin, only created on first start with an empty database.
+adminSecret: keycloak-admin-secret  # keys "username", "password"
+
+ingress:
+  enabled: true
+  className: traefik
+  # Must be letsencrypt-prod: RustFS and Argo CD call Keycloak over TLS and
+  # reject a staging certificate (x509: certificate signed by unknown authority).
+  clusterIssuer: letsencrypt-prod
+  tlsSecretName: keycloak-tls
+
+resources:
+  limits:
+    cpu: "2"
+    memory: 1536Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi

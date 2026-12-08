@@ -1,0 +1,17 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ required "name is required" .Values.name }}
+  labels:
+    app.kubernetes.io/name: certificate
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/part-of: mappick
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+spec:
+  secretName: {{ required "secretName is required" .Values.secretName }}
+  dnsNames:
+    {{- required "dnsNames is required" .Values.dnsNames | toYaml | nindent 4 }}
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ required "issuer is required" .Values.issuer }}
