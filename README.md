@@ -17,6 +17,7 @@ argocd/
   apps/                  One Argo CD Application per file.
     frontend.yaml          -> charts/nest-service + values/frontend.yaml
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
+    stats-service.yaml     -> charts/nest-service + values/stats-service.yaml
     postgres.yaml          -> charts/postgres
     rabbitmq.yaml          -> charts/rabbitmq
     keycloak.yaml          -> charts/keycloak
@@ -92,8 +93,10 @@ Secrets are created by hand in the `mappick` namespace and must exist before the
 | ----------------- | -------------------------- | ------------------------------------------------------------- |
 | `postgres-admin`  | `password`                 | Postgres superuser `postgres`                                 |
 | `user-service-db` | `password`, `DATABASE_URL` | Postgres init script (`password`), user-service (`DATABASE_URL`) |
+| `stats-service-db` | `password`, `DATABASE_URL` | Postgres (`password`), stats-service (`DATABASE_URL`). **Postgres won't start without it.** |
 | `rustfs`          | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`, `RUSTFS_IDENTITY_OPENID_CLIENT_SECRET` | RustFS root credentials and the Keycloak `rustfs-console` client secret |
 | `redis`           | `password`, `url`          | Redis password (`password`), leetify-service (`url`)           |
+| `leetify-api`     | `apiKey`                   | leetify-service. Key from https://leetify.com/app/developer. **leetify-service won't start without it.** |
 | `ghcr-pull` (optional) | docker-registry       | Only if the GHCR packages are private. Set `imagePullSecrets` |
 
 ```sh
@@ -105,6 +108,13 @@ kubectl -n mappick create secret generic postgres-admin \
 kubectl -n mappick create secret generic user-service-db \
   --from-literal=password='<user_service password>' \
   --from-literal=DATABASE_URL='postgresql://user_service:<user_service password>@postgres.mappick.svc.cluster.local:5432/user_service'
+
+kubectl -n mappick create secret generic stats-service-db \
+  --from-literal=password='<stats_service password>' \
+  --from-literal=DATABASE_URL='postgresql://stats_service:<stats_service password>@postgres.mappick.svc.cluster.local:5432/stats_service'
+
+kubectl -n mappick create secret generic leetify-api \
+  --from-literal=apiKey='<Leetify API key>'
 
 kubectl -n mappick create secret generic redis \
   --from-literal=password='<redis password>' \
@@ -157,6 +167,7 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | -------------- | ---------------------------------- | ------------- | ---- | ------------ |
 | `frontend`     | `ghcr.io/m7011e-cs2/frontend`      | `/`           | 8080 | `/`          |
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
+| `stats-service` | `ghcr.io/m7011e-cs2/stats-service` | `/api/stats` (prefix stripped) | 3000 | `/health` |
 
 ## Shared components
 
