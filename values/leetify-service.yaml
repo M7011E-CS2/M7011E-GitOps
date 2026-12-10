@@ -21,3 +21,8 @@ secretEnv:
   REDIS_URL:
     secretName: redis
     key: url
+  # Created by hand, see README.md. Leetify rejects every request without a key,
+  # so leetify-service refuses to start without it.
+  LEETIFY_API_KEY:
+    secretName: leetify-api
+    key: apiKey
