@@ -1,6 +1,7 @@
 # Shared RabbitMQ broker for all services.
 # Secret (created by hand, never in git): rabbitmq, keys "username", "password", "url"
-# Dashboard: kubectl -n mappick port-forward svc/rabbitmq 15672:15672
+# Dashboard: https://rabbitmq.group-3-m7011e-ltu.se (log in with the "rabbitmq" secret's
+# username/password). Without the Ingress: kubectl -n mappick port-forward svc/rabbitmq 15672:15672
 #
 # The release name MUST stay "rabbitmq": it names the StatefulSet, the Service,
 # the PVC (data-rabbitmq-0) and the node's data folder (rabbit@rabbitmq-0).
@@ -16,6 +17,16 @@ auth:
   # Only read when the volume is first created: changing the secret later does
   # not change the broker's user.
   existingSecret: rabbitmq
+
+# Management dashboard over HTTPS. Only port 15672 is exposed; AMQP stays inside the cluster.
+# Anyone can reach the login page, so the broker password must be strong: the user in the
+# "rabbitmq" secret is an administrator.
+ingress:
+  enabled: true
+  className: traefik
+  host: rabbitmq.group-3-m7011e-ltu.se
+  clusterIssuer: letsencrypt-prod
+  tlsSecretName: rabbitmq-tls
 
 # Kubernetes does not allow changing volumeClaimTemplates on an existing
 # StatefulSet, so changing this makes the sync fail. Resize the PVC by hand instead.
