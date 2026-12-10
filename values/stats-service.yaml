@@ -1,0 +1,21 @@
+# user-service values for the generic chart deploy/charts/nest-service.
+# image.tag is updated automatically by .github/workflows/build.yml — do not edit by hand.
+# (No blank lines: yq rewrites the file on each bump and would remove them.)
+image:
+  repository: ghcr.io/m7011e-cs2/stats-service
+  tag: "b513f8de023392297537b6b27161e6a4637b9ff3"
+env:
+  NODE_ENV: production
+ingress:
+  enabled: true
+  path: /api/stats
+secretEnv:
+  DATABASE_URL:
+    secretName: stats-service-db
+    key: DATABASE_URL
+  RABBITMQ_URL:
+    secretName: rabbitmq
+    key: url
+  KEYCLOAK_URL:
+    secretName: keycloak
+    key: url

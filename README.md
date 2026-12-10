@@ -27,7 +27,7 @@ charts/
   nest-service/          Generic Helm chart shared by every service
                          (Deployment, Service, Ingress, Traefik Middleware).
   postgres/              Shared PostgreSQL 17 (StatefulSet + headless Service + init script).
-  rabbitmq/              Shared RabbitMQ broker (StatefulSet + headless Service).
+  rabbitmq/              Shared RabbitMQ broker (StatefulSet + headless Service + dashboard Ingress).
   keycloak/              Keycloak (Deployment + Service + Ingress, stores its data in Postgres).
   rustfs/                RustFS object storage (Deployment + PVC + Service + Ingress, Keycloak SSO).
   redis/                 Redis cache for leetify-service.
@@ -176,6 +176,21 @@ Each is applied by its own Argo CD app. All of them are Helm charts in `charts/`
 [charts/certificate](charts/certificate/values.yaml) requests **one** certificate (`cs2-tls`) for the host. Every Ingress reuses it. It is not created per Ingress because Let's Encrypt allows only 5 duplicate certificates per week.
 
 It uses `letsencrypt-prod`, so browsers trust it. To test changes without hitting Let's Encrypt's rate limits, set `issuer: letsencrypt-staging` in its values first.
+
+### RabbitMQ dashboard
+
+The RabbitMQ management dashboard is at `https://rabbitmq.group-3-m7011e-ltu.se`. Log in with the `username` and `password` from the `rabbitmq` Secret:
+
+```sh
+kubectl -n mappick get secret rabbitmq -o jsonpath='{.data.username}' | base64 -d; echo
+kubectl -n mappick get secret rabbitmq -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+Only the dashboard (port 15672) is public. AMQP (port 5672) is only reachable inside the cluster, so services on a laptop keep using the local broker from `local/docker-compose.yml` in the app repo.
+
+Anyone on the internet can reach the login page, and that user is a RabbitMQ administrator. Keep its password long and random. To turn the dashboard off, set `ingress.enabled: false` in [charts/rabbitmq/values.yaml](charts/rabbitmq/values.yaml) and use `kubectl -n mappick port-forward svc/rabbitmq 15672:15672` instead.
+
+The Ingress has its own certificate (`rabbitmq-tls`, `letsencrypt-prod`), requested by cert-manager the first time it syncs.
 
 ### RustFS: Keycloak SSO
 
