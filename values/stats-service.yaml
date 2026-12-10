@@ -1,4 +1,5 @@
-# user-service values for the generic chart deploy/charts/nest-service.
+# stats-service values for the generic chart deploy/charts/nest-service.
+# Stores Leetify profiles + matches (from RabbitMQ events) in its own Postgres database.
 # image.tag is updated automatically by .github/workflows/build.yml — do not edit by hand.
 # (No blank lines: yq rewrites the file on each bump and would remove them.)
 image:
@@ -6,6 +7,9 @@ image:
   tag: "acb3ade1db992f1602ff6908c454c5a1feac10ca"
 env:
   NODE_ENV: production
+  # Keycloak realm that issues the users' tokens (checked by the shared JWT guard).
+  # stats-service refuses to start without it.
+  KEYCLOAK_ISSUER: https://keycloak.group-3-m7011e-ltu.se/realms/mappick
 ingress:
   enabled: true
   path: /api/stats
@@ -15,7 +19,4 @@ secretEnv:
     key: DATABASE_URL
   RABBITMQ_URL:
     secretName: rabbitmq
-    key: url
-  KEYCLOAK_URL:
-    secretName: keycloak
     key: url
