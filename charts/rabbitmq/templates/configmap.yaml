@@ -1,0 +1,40 @@
+{{- if .Values.oauth.enabled }}
+# Extra RabbitMQ config: dashboard login with Keycloak (OAuth 2.0).
+# Mounted next to the image's own config (conf.d/10-defaults.conf) and plugin list.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+data:
+  # The image enables management + prometheus; the OAuth plugin is added here.
+  enabled_plugins: |
+    [rabbitmq_management,rabbitmq_prometheus,rabbitmq_auth_backend_oauth2].
+  20-oauth.conf: |
+    # Internal users first: the services log in with username/password.
+    # A Keycloak token (dashboard login) falls through to the OAuth backend.
+    auth_backends.1 = rabbit_auth_backend_internal
+    auth_backends.2 = rabbit_auth_backend_oauth2
+
+    # Accept tokens from Keycloak whose "aud" contains resource_server_id.
+    auth_oauth2.resource_server_id = {{ required "oauth.resourceServerId is required" .Values.oauth.resourceServerId }}
+    auth_oauth2.issuer = {{ required "oauth.issuer is required" .Values.oauth.issuer }}
+    auth_oauth2.preferred_username_claims.1 = preferred_username
+    # Trust Keycloak's Let's Encrypt certificate (CA bundle in the image).
+    auth_oauth2.https.cacertfile = /etc/ssl/certs/ca-certificates.crt
+    auth_oauth2.https.verify = verify_peer
+
+    # Like Argo CD and RustFS: permissions come from the "groups" claim.
+    # Members of the admin group get full rights; anyone else gets none.
+    auth_oauth2.additional_scopes_key = groups
+    auth_oauth2.scope_aliases.{{ required "oauth.adminGroup is required" .Values.oauth.adminGroup }} = rabbitmq.tag:administrator rabbitmq.read:*/* rabbitmq.write:*/* rabbitmq.configure:*/*
+
+    # Dashboard: "Click here to log in" with Keycloak.
+    management.oauth_enabled = true
+    # RabbitMQ 4 hides the username/password form once OAuth is on; keep it as the
+    # way in when Keycloak is down.
+    management.oauth_disable_basic_auth = false
+    management.oauth_client_id = {{ required "oauth.clientId is required" .Values.oauth.clientId }}
+    management.oauth_scopes = openid profile groups
+{{- end }}

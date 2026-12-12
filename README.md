@@ -188,7 +188,7 @@ It uses `letsencrypt-prod`, so browsers trust it. To test changes without hittin
 
 ### RabbitMQ dashboard
 
-The RabbitMQ management dashboard is at `https://rabbitmq.group-3-m7011e-ltu.se`. Log in with the `username` and `password` from the `rabbitmq` Secret:
+The RabbitMQ management dashboard is at `https://rabbitmq.group-3-m7011e-ltu.se`. Click **Click here to log in** to sign in with Keycloak (see [RabbitMQ: Keycloak SSO](#rabbitmq-keycloak-sso)). The username/password form still works as a fallback for when Keycloak is down. Use the `username` and `password` from the `rabbitmq` Secret:
 
 ```sh
 kubectl -n mappick get secret rabbitmq -o jsonpath='{.data.username}' | base64 -d; echo
@@ -200,6 +200,24 @@ Only the dashboard (port 15672) is public. AMQP (port 5672) is only reachable in
 Anyone on the internet can reach the login page, and that user is a RabbitMQ administrator. Keep its password long and random. To turn the dashboard off, set `ingress.enabled: false` in [charts/rabbitmq/values.yaml](charts/rabbitmq/values.yaml) and use `kubectl -n mappick port-forward svc/rabbitmq 15672:15672` instead.
 
 The Ingress has its own certificate (`rabbitmq-tls`, `letsencrypt-prod`), requested by cert-manager the first time it syncs.
+
+### RabbitMQ: Keycloak SSO
+
+The dashboard signs in through Keycloak (realm `infra`, public client `rabbitmq-dashboard`), the same realm the RustFS Console uses. The settings are under `oauth` in [charts/rabbitmq/values.yaml](charts/rabbitmq/values.yaml). They become the `rabbitmq-config` ConfigMap, which is mounted as `/etc/rabbitmq/conf.d/20-oauth.conf` and `/etc/rabbitmq/enabled_plugins` (this adds `rabbitmq_auth_backend_oauth2`). Changing them restarts the broker. The services still connect over AMQP with the user from the `rabbitmq` Secret, because the internal user database is checked first.
+
+Set up once in Keycloak (realm `infra`). There is no client secret, so no Secret is needed:
+
+1. **Clients → Create client**: Client ID `rabbitmq-dashboard`. Client authentication **off** (public), Authorization off. Only **Standard flow** checked. **Require PKCE on** (the dashboard uses S256). Require DPoP bound tokens off.
+   - Valid redirect URIs: `https://rabbitmq.group-3-m7011e-ltu.se/js/oidc-oauth/*`
+   - Valid post logout redirect URIs: `https://rabbitmq.group-3-m7011e-ltu.se/*`
+   - Web origins: `https://rabbitmq.group-3-m7011e-ltu.se`
+2. **Client scopes** tab → `rabbitmq-dashboard-dedicated` → **Add mapper → By configuration → Audience**: Included Custom Audience `rabbitmq`, Add to access token **on**. RabbitMQ rejects tokens whose `aud` does not contain `rabbitmq` (`oauth.resourceServerId`).
+3. **Client scopes** tab → **Add client scope** → `groups` (the scope RustFS uses). Its group mapper must have **Full group path off**, so the claim says `RabbitMQAdmins` rather than `/RabbitMQAdmins`.
+4. **Groups**: create `RabbitMQAdmins` and add the people who should manage RabbitMQ.
+
+Members of `RabbitMQAdmins` (`oauth.adminGroup`) become administrators with full rights on every vhost. Other Keycloak users can sign in to Keycloak, but RabbitMQ rejects them with "Not authorized".
+
+Like RustFS, RabbitMQ fetches Keycloak's keys over TLS, so the Keycloak Ingress must use `letsencrypt-prod`. To turn SSO off, set `oauth.enabled: false`.
 
 ### RustFS: Keycloak SSO
 
