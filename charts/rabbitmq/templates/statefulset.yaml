@@ -17,6 +17,11 @@ spec:
       # Only the selector labels: changing pod labels would restart the broker.
       labels:
         {{- include "rabbitmq.selectorLabels" . | nindent 8 }}
+      {{- if .Values.oauth.enabled }}
+      annotations:
+        # subPath mounts never update, so restart the broker when the config changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -94,6 +99,21 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq
+            {{- if .Values.oauth.enabled }}
+            # Single files, so the image's conf.d/10-defaults.conf stays in place.
+            - name: config
+              mountPath: /etc/rabbitmq/enabled_plugins
+              subPath: enabled_plugins
+            - name: config
+              mountPath: /etc/rabbitmq/conf.d/20-oauth.conf
+              subPath: 20-oauth.conf
+            {{- end }}
+      {{- if .Values.oauth.enabled }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-config
+      {{- end }}
   # PVC data-rabbitmq-0. Kubernetes does not allow changing this block on an
   # existing StatefulSet.
   volumeClaimTemplates:
