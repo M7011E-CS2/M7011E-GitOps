@@ -1,0 +1,23 @@
+# recommendation-service values for the generic chart charts/nest-service.
+# Stateless: no database. Redis holds its copy of per-map stats; data arrives over RabbitMQ
+# (map_winrate.updated from stats-service, player.unlinked from user-service).
+# image.tag is updated automatically by .github/workflows/build.yml — do not edit by hand.
+# (No blank lines: yq rewrites the file on each bump and would remove them.)
+image:
+  repository: ghcr.io/m7011e-cs2/recommendation-service
+  # Placeholder: the chart requires a tag; CI overwrites it on the first build.
+  tag: "initial"
+env:
+  NODE_ENV: production
+ingress:
+  # No public endpoints yet (only /health, which the probes reach inside the cluster).
+  # Enable with path /api/recommendations when the lobby/ranking endpoints exist.
+  enabled: false
+secretEnv:
+  # Both Secrets already exist (leetify-service uses them too).
+  RABBITMQ_URL:
+    secretName: rabbitmq
+    key: url
+  REDIS_URL:
+    secretName: redis
+    key: url
