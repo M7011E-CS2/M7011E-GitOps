@@ -6,6 +6,9 @@ image:
   tag: "0eaf332e4fa3e0a2118d49818a07e2482fe6ef0d"
 env:
   NODE_ENV: production
+  # Keycloak realm that issues the users' tokens (checked by the shared JWT guard).
+  # stats-service refuses to start without it.
+  KEYCLOAK_ISSUER: https://keycloak.group-3-m7011e-ltu.se/realms/mappick
 ingress:
   enabled: true
   path: /api/users
