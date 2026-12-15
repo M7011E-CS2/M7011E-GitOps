@@ -35,6 +35,17 @@ defaultRules:
     windows: false   # no Windows nodes
 
 # ---------------------------------------------------------------------------
+# Prometheus Operator: its admission webhook needs a TLS certificate. By default
+# the chart makes it with Helm hook Jobs (admission-create/-patch), which Argo CD
+# can wait on forever ("waiting for completion of hook ... admission-create")
+# once the Job has deleted itself. Let cert-manager issue it instead: no Jobs.
+# ---------------------------------------------------------------------------
+prometheusOperator:
+  admissionWebhooks:
+    certManager:
+      enabled: true
+
+# ---------------------------------------------------------------------------
 # Prometheus
 # ---------------------------------------------------------------------------
 prometheus:

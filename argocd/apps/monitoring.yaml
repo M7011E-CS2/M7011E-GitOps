@@ -40,6 +40,9 @@ spec:
       # The Prometheus Operator CRDs are too big for client-side apply (they exceed the
       # 256 KB last-applied-configuration annotation), so apply on the server.
       - ServerSideApply=true
+      # On the first sync the CRDs don't exist yet, so the dry-run of the Prometheus,
+      # Alertmanager and ServiceMonitor objects would fail and nothing gets applied.
+      - SkipDryRunOnMissingResource=true
     retry:
       limit: 5
       backoff:
