@@ -1,0 +1,155 @@
+# Our overrides for the official kube-prometheus-stack chart (version pinned in
+# argocd/apps/monitoring.yaml). All defaults:
+#   helm show values prometheus-community/kube-prometheus-stack --version <version>
+#
+# Secrets (created by hand in namespace "monitoring", never in git):
+#   grafana-admin  keys "admin-user", "admin-password"   Grafana's local admin
+#   grafana-oauth  key  "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET"   Keycloak client secret
+#
+# Grafana: https://grafana.group-3-m7011e-ltu.se (Keycloak SSO, realm "infra").
+# Prometheus and Alertmanager are not public:
+#   kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090
+#   kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093
+
+# ---------------------------------------------------------------------------
+# k3s: the controller manager, scheduler, proxy and etcd run inside the single
+# k3s binary and do not expose metrics where the chart looks for them. Scraping
+# them would show permanently "down" targets and fire alerts, so turn them off.
+# ---------------------------------------------------------------------------
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    windows: false   # no Windows nodes
+
+# ---------------------------------------------------------------------------
+# Prometheus
+# ---------------------------------------------------------------------------
+prometheus:
+  prometheusSpec:
+    # By default Prometheus only picks up ServiceMonitors/PodMonitors/rules that carry
+    # this release's label. Pick up every one in the cluster instead, so a ServiceMonitor
+    # in "mappick" works without extra labels.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+    retention: 7d
+    # Delete the oldest data before the volume fills up.
+    retentionSize: 8GB
+
+    # Kubernetes does not allow changing volumeClaimTemplates on an existing
+    # StatefulSet, so changing this makes the sync fail. Resize the PVC by hand instead.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+
+# ---------------------------------------------------------------------------
+# Alertmanager: running, but no receivers yet, so alerts are only visible in the
+# Alertmanager UI and in Grafana.
+# ---------------------------------------------------------------------------
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+# ---------------------------------------------------------------------------
+# Grafana
+# ---------------------------------------------------------------------------
+grafana:
+  # Helm test pod: only used by "helm test", which Argo CD never runs.
+  testFramework:
+    enabled: false
+
+  # Local admin (fallback for when Keycloak is down).
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+
+  # No PVC: datasources and dashboards are provisioned from ConfigMaps, and users
+  # come from Keycloak. Dashboards made by hand in the UI are lost on restart:
+  # export them to a ConfigMap labelled grafana_dashboard: "1" to keep them.
+  persistence:
+    enabled: false
+
+  # Becomes GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET.
+  envFromSecret: grafana-oauth
+
+  grafana.ini:
+    server:
+      root_url: https://grafana.group-3-m7011e-ltu.se
+    auth:
+      # Keep the username/password form for the local admin.
+      disable_login_form: false
+    auth.generic_oauth:
+      enabled: true
+      name: Keycloak
+      allow_sign_up: true
+      client_id: grafana
+      # client_secret comes from the grafana-oauth Secret (env var).
+      scopes: openid profile email groups
+      auth_url: https://keycloak.group-3-m7011e-ltu.se/realms/infra/protocol/openid-connect/auth
+      token_url: https://keycloak.group-3-m7011e-ltu.se/realms/infra/protocol/openid-connect/token
+      api_url: https://keycloak.group-3-m7011e-ltu.se/realms/infra/protocol/openid-connect/userinfo
+      signout_redirect_url: https://keycloak.group-3-m7011e-ltu.se/realms/infra/protocol/openid-connect/logout?post_logout_redirect_uri=https%3A%2F%2Fgrafana.group-3-m7011e-ltu.se%2Flogin
+      login_attribute_path: preferred_username
+      email_attribute_path: email
+      name_attribute_path: name
+      use_pkce: true
+      # Like RabbitMQ and RustFS: permissions come from the "groups" claim.
+      # GrafanaAdmins -> Admin, everyone else in the realm -> Viewer.
+      role_attribute_path: contains(groups[*], 'GrafanaAdmins') && 'Admin' || 'Viewer'
+
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      # cert-manager sees this and requests the certificate in grafana-tls
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+    hosts:
+      - grafana.group-3-m7011e-ltu.se
+    path: /
+    tls:
+      - secretName: grafana-tls
+        hosts:
+          - grafana.group-3-m7011e-ltu.se
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
