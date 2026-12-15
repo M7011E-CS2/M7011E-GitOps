@@ -6,7 +6,7 @@
 image:
   repository: ghcr.io/m7011e-cs2/recommendation-service
   # Placeholder: the chart requires a tag; CI overwrites it on the first build.
-  tag: "initial"
+  tag: "322957e7b38a95af8568685dd71d868e25155ae2"
 env:
   NODE_ENV: production
 ingress:

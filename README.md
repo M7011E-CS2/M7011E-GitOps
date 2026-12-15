@@ -17,6 +17,7 @@ argocd/
   apps/                  One Argo CD Application per file.
     frontend.yaml          -> charts/nest-service + values/frontend.yaml
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
+    recommendation-service.yaml -> charts/nest-service + values/recommendation-service.yaml
     postgres.yaml          -> charts/postgres
     rabbitmq.yaml          -> charts/rabbitmq
     keycloak.yaml          -> charts/keycloak
@@ -73,7 +74,7 @@ Prerequisites: Argo CD installed in the `argocd` namespace, and cert-manager ins
    kubectl apply -n argocd -f argocd/root-app.yaml
    ```
 
-   The root app (`mappick-root`) reads `argocd/apps/` and creates one Application per file: `frontend`, `user-service`, `leetify-service`, `redis`, `postgres`, `rabbitmq`, `keycloak` and `certificate`. These then deploy everything else.
+   The root app (`mappick-root`) reads `argocd/apps/` and creates one Application per file: `frontend`, `user-service`, `leetify-service`, `recommendation-service`, `redis`, `postgres`, `rabbitmq`, `keycloak` and `certificate`. These then deploy everything else.
 
 3. Watch progress:
 
@@ -93,7 +94,7 @@ Secrets are created by hand in the `mappick` namespace and must exist before the
 | `postgres-admin`  | `password`                 | Postgres superuser `postgres`                                 |
 | `user-service-db` | `password`, `DATABASE_URL` | Postgres init script (`password`), user-service (`DATABASE_URL`) |
 | `rustfs`          | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`, `RUSTFS_IDENTITY_OPENID_CLIENT_SECRET` | RustFS root credentials and the Keycloak `rustfs-console` client secret |
-| `redis`           | `password`, `url`          | Redis password (`password`), leetify-service (`url`)           |
+| `redis`           | `password`, `url`          | Redis password (`password`), leetify-service and recommendation-service (`url`) |
 | `leetify-api`     | `apiKey`                   | leetify-service. Key from https://leetify.com/app/developer. **leetify-service won't start without it.** |
 | `stats-service-db` | `password`, `DATABASE_URL` | stats-service (`DATABASE_URL`). Create the database by hand too, see below. |
 | `ghcr-pull` (optional) | docker-registry       | Only if the GHCR packages are private. Set `imagePullSecrets` |
@@ -166,6 +167,7 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | -------------- | ---------------------------------- | ------------- | ---- | ------------ |
 | `frontend`     | `ghcr.io/m7011e-cs2/frontend`      | `/`           | 8080 | `/`          |
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
+| `recommendation-service` | `ghcr.io/m7011e-cs2/recommendation-service` | none (no ingress yet) | 3000 | `/health` |
 
 ## Shared components
 
