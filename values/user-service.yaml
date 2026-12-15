@@ -21,9 +21,9 @@ secretEnv:
   RABBITMQ_URL:
     secretName: rabbitmq
     key: url
-  S3_ACCESS_KEY_ID:
+  S3_ACCESS_KEY:
     secretName: user-service-s3
     key: accessKey
-  S3_SECRET_ACCESS_KEY:
+  S3_SECRET_KEY:
     secretName: user-service-s3
     key: secretKey
