@@ -54,10 +54,12 @@ probes:
     timeoutSeconds: 2
     failureThreshold: 3
 
+# Memory request close to the limit, so the scheduler does not pack more pods
+# onto the node than its RAM can actually hold.
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi
+    memory: 192Mi
   limits:
     cpu: 500m
     memory: 256Mi
