@@ -7,9 +7,8 @@
 #   grafana-oauth  key  "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET"   Keycloak client secret
 #
 # Grafana: https://grafana.group-3-m7011e-ltu.se (Keycloak SSO, realm "infra").
-# Prometheus and Alertmanager are not public:
+# Prometheus is not public:
 #   kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090
-#   kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093
 
 # ---------------------------------------------------------------------------
 # k3s: the controller manager, scheduler, proxy and etcd run inside the single
@@ -27,6 +26,7 @@ kubeEtcd:
 
 defaultRules:
   rules:
+    alertmanager: false   # Alertmanager is turned off below
     etcd: false
     kubeControllerManager: false
     kubeProxy: false
@@ -82,17 +82,11 @@ prometheus:
         memory: 2Gi
 
 # ---------------------------------------------------------------------------
-# Alertmanager: running, but no receivers yet, so alerts are only visible in the
-# Alertmanager UI and in Grafana.
+# Alertmanager: not used. Alert rules still run in Prometheus, so firing alerts
+# show up in Prometheus (Alerts tab) and Grafana, they are just not sent anywhere.
 # ---------------------------------------------------------------------------
 alertmanager:
-  alertmanagerSpec:
-    resources:
-      requests:
-        cpu: 10m
-        memory: 64Mi
-      limits:
-        memory: 128Mi
+  enabled: false
 
 # ---------------------------------------------------------------------------
 # Grafana
@@ -113,6 +107,12 @@ grafana:
   # export them to a ConfigMap labelled grafana_dashboard: "1" to keep them.
   persistence:
     enabled: false
+
+  # No Alertmanager datasource: Alertmanager is turned off.
+  sidecar:
+    datasources:
+      alertmanager:
+        enabled: false
 
   # Becomes GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET.
   envFromSecret: grafana-oauth

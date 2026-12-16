@@ -1,5 +1,5 @@
 # Argo CD Application for monitoring: the official kube-prometheus-stack chart
-# (Prometheus Operator, Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics).
+# (Prometheus Operator, Prometheus, Grafana, node-exporter, kube-state-metrics).
 # The chart comes from the upstream Helm repo; only our overrides live in this repo:
 # values/monitoring/kube-prometheus-stack.yaml.
 #
