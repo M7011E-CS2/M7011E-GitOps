@@ -30,10 +30,12 @@ ingress:
   clusterIssuer: letsencrypt-prod
   tlsSecretName: keycloak-tls
 
+# Keycloak sizes its Java heap to 70% of the memory limit, so the limit decides how
+# much it grows. 1Gi is enough for our realms; the node has only ~7.7 GiB for everything.
 resources:
   limits:
     cpu: "2"
-    memory: 1536Mi
+    memory: 1Gi
   requests:
     cpu: 100m
-    memory: 256Mi
+    memory: 512Mi

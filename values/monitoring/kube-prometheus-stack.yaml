@@ -61,7 +61,7 @@ prometheus:
 
     retention: 7d
     # Delete the oldest data before the volume fills up.
-    retentionSize: 8GB
+    retentionSize: 4GB
 
     # Kubernetes does not allow changing volumeClaimTemplates on an existing
     # StatefulSet, so changing this makes the sync fail. Resize the PVC by hand instead.
@@ -74,12 +74,13 @@ prometheus:
             requests:
               storage: 10Gi
 
+    # Single small node (~7.7 GiB, no swap): keep Prometheus from taking a quarter of it.
     resources:
       requests:
         cpu: 200m
         memory: 512Mi
       limits:
-        memory: 2Gi
+        memory: 1Gi
 
 # ---------------------------------------------------------------------------
 # Alertmanager: not used. Alert rules still run in Prometheus, so firing alerts
