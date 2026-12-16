@@ -24,7 +24,6 @@ argocd/
     rustfs.yaml            -> charts/rustfs
     redis.yaml             -> charts/redis
     certificate.yaml       -> charts/certificate
-    monitoring.yaml        -> upstream kube-prometheus-stack chart + values/monitoring/
 charts/
   nest-service/          Generic Helm chart shared by every service
                          (Deployment, Service, Ingress, Traefik Middleware).
@@ -36,7 +35,6 @@ charts/
   certificate/           Shared TLS certificate (secret cs2-tls) for the main host.
 values/
   <service>.yaml         Per-service overrides for the generic chart.
-  monitoring/            Our overrides for the upstream kube-prometheus-stack chart.
 infra/
   argocd-config/         Argo CD settings (Keycloak login, RBAC). Not applied by any Application yet.
 ```
@@ -100,8 +98,6 @@ Secrets are created by hand in the `mappick` namespace and must exist before the
 | `leetify-api`     | `apiKey`                   | leetify-service. Key from https://leetify.com/app/developer. **leetify-service won't start without it.** |
 | `stats-service-db` | `password`, `DATABASE_URL` | stats-service (`DATABASE_URL`). Create the database by hand too, see below. |
 | `ghcr-pull` (optional) | docker-registry       | Only if the GHCR packages are private. Set `imagePullSecrets` |
-| `grafana-admin` (namespace **`monitoring`**) | `admin-user`, `admin-password` | Grafana's local admin (fallback when Keycloak is down) |
-| `grafana-oauth` (namespace **`monitoring`**) | `GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET` | Keycloak `grafana` client secret. **Grafana won't start without it.** |
 
 ```sh
 kubectl create namespace mappick   # if it doesn't exist yet
@@ -123,19 +119,6 @@ kubectl -n mappick create secret generic stats-service-db \
 kubectl -n mappick create secret generic redis \
   --from-literal=password='<redis password>' \
   --from-literal=url='redis://:<redis password>@redis.mappick.svc.cluster.local:6379'
-```
-
-The monitoring secrets live in their own namespace:
-
-```sh
-kubectl create namespace monitoring   # if it doesn't exist yet
-
-kubectl -n monitoring create secret generic grafana-admin \
-  --from-literal=admin-user=admin \
-  --from-literal=admin-password='<grafana admin password>'
-
-kubectl -n monitoring create secret generic grafana-oauth \
-  --from-literal=GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET='<Keycloak grafana client secret>'
 ```
 
 URL-encode the password inside `DATABASE_URL` if it contains special characters.
@@ -198,7 +181,6 @@ Each is applied by its own Argo CD app. All of them are Helm charts in `charts/`
 | `rustfs`      | `charts/rustfs` (Helm, release name must stay `rustfs`) | no    | no        | Stores files (PVC also has `Prune=false`) |
 | `redis`       | `charts/redis`      | yes   | yes       | Cache only, can be refetched              |
 | `certificate` | `charts/certificate` | yes   | yes       | cert-manager can issue it again           |
-| `kube-prometheus-stack` | upstream chart + `values/monitoring/` (namespace `monitoring`) | yes | no | Prometheus keeps metrics on a PVC |
 
 ### TLS certificate
 
@@ -247,27 +229,9 @@ RustFS maps each value in the token's `groups` claim to a RustFS policy **with t
 
 RustFS must trust Keycloak's TLS certificate, so the Keycloak Ingress has to use `letsencrypt-prod`. A staging certificate fails with `x509: certificate signed by unknown authority`.
 
-### Monitoring (kube-prometheus-stack)
+### Monitoring
 
-Prometheus, Grafana, node-exporter and kube-state-metrics come from the official [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) chart, not a chart of our own. [argocd/apps/monitoring.yaml](argocd/apps/monitoring.yaml) pulls the chart (pinned `targetRevision`) from the upstream Helm repo and reads our overrides from [values/monitoring/kube-prometheus-stack.yaml](values/monitoring/kube-prometheus-stack.yaml) (Argo CD multi-source, `$values`). Everything runs in the `monitoring` namespace.
-
-- **Grafana:** `https://grafana.group-3-m7011e-ltu.se`. Sign in with Keycloak, or with the `grafana-admin` Secret. It ships with the standard Kubernetes dashboards. It has no PVC, so to keep a dashboard you made in the UI, export it as JSON into a ConfigMap labelled `grafana_dashboard: "1"` (any namespace).
-- **Prometheus** is not public: `kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090`. Metrics are kept 7 days on a 10Gi `local-path` PVC.
-- **k3s:** the controller manager, scheduler, proxy and etcd are turned off in the values because k3s runs them inside one binary. Otherwise they show as permanently down targets.
-- **Scraping our own services:** Prometheus picks up every `ServiceMonitor`/`PodMonitor` in the cluster (no special label needed). Alertmanager is turned off: alerts fire in Prometheus and show in Grafana, but are not sent anywhere.
-- **Upgrading:** bump `targetRevision` in the Application, after reading the chart's upgrade notes. The CRDs are applied with `ServerSideApply=true` because they are too large for client-side apply.
-
-#### Grafana: Keycloak SSO
-
-Set up once in Keycloak (realm `infra`):
-
-1. **Clients → Create client**: Client ID `grafana`. Client authentication **on** (confidential). Only **Standard flow** checked.
-   - Valid redirect URIs: `https://grafana.group-3-m7011e-ltu.se/login/generic_oauth`
-   - Valid post logout redirect URIs: `https://grafana.group-3-m7011e-ltu.se/*`
-   - Web origins: `https://grafana.group-3-m7011e-ltu.se`
-2. **Credentials** tab: copy the client secret into the `grafana-oauth` Secret (see [Secrets](#secrets)).
-3. **Client scopes** tab → **Add client scope** → `groups` (Full group path off, like RabbitMQ).
-4. **Groups**: create `GrafanaAdmins`. Members become Grafana Admins. Everyone else in the realm can sign in as Viewer.
+Removed for now: kube-prometheus-stack was crash-looping while the node kept going down, so it is off until the node is stable. The previous setup (Argo CD Application, values, Grafana Keycloak SSO steps) is in git history; see the commit that removed `argocd/apps/monitoring.yaml`.
 
 ### PostgreSQL
 
