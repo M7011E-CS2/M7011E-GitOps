@@ -249,12 +249,12 @@ RustFS must trust Keycloak's TLS certificate, so the Keycloak Ingress has to use
 
 ### Monitoring (kube-prometheus-stack)
 
-Prometheus, Alertmanager, Grafana, node-exporter and kube-state-metrics come from the official [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) chart, not a chart of our own. [argocd/apps/monitoring.yaml](argocd/apps/monitoring.yaml) pulls the chart (pinned `targetRevision`) from the upstream Helm repo and reads our overrides from [values/monitoring/kube-prometheus-stack.yaml](values/monitoring/kube-prometheus-stack.yaml) (Argo CD multi-source, `$values`). Everything runs in the `monitoring` namespace.
+Prometheus, Grafana, node-exporter and kube-state-metrics come from the official [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) chart, not a chart of our own. [argocd/apps/monitoring.yaml](argocd/apps/monitoring.yaml) pulls the chart (pinned `targetRevision`) from the upstream Helm repo and reads our overrides from [values/monitoring/kube-prometheus-stack.yaml](values/monitoring/kube-prometheus-stack.yaml) (Argo CD multi-source, `$values`). Everything runs in the `monitoring` namespace.
 
 - **Grafana:** `https://grafana.group-3-m7011e-ltu.se`. Sign in with Keycloak, or with the `grafana-admin` Secret. It ships with the standard Kubernetes dashboards. It has no PVC, so to keep a dashboard you made in the UI, export it as JSON into a ConfigMap labelled `grafana_dashboard: "1"` (any namespace).
-- **Prometheus / Alertmanager** are not public: `kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090` (or `...-alertmanager 9093`). Metrics are kept 7 days on a 10Gi `local-path` PVC.
+- **Prometheus** is not public: `kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090`. Metrics are kept 7 days on a 10Gi `local-path` PVC.
 - **k3s:** the controller manager, scheduler, proxy and etcd are turned off in the values because k3s runs them inside one binary. Otherwise they show as permanently down targets.
-- **Scraping our own services:** Prometheus picks up every `ServiceMonitor`/`PodMonitor` in the cluster (no special label needed). Alertmanager has no receivers yet.
+- **Scraping our own services:** Prometheus picks up every `ServiceMonitor`/`PodMonitor` in the cluster (no special label needed). Alertmanager is turned off: alerts fire in Prometheus and show in Grafana, but are not sent anywhere.
 - **Upgrading:** bump `targetRevision` in the Application, after reading the chart's upgrade notes. The CRDs are applied with `ServerSideApply=true` because they are too large for client-side apply.
 
 #### Grafana: Keycloak SSO
