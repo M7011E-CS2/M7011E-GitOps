@@ -23,7 +23,7 @@ spec:
         # Changing it starts Prometheus on a new, empty PVC.
         releaseName: kube-prometheus-stack
         valueFiles:
-          - $values/values/monitoring/kube-prometheus-stack.yaml
+          - $values/charts/monitoring/values.yaml
     # Not deployed itself: only gives the chart above access to our values file as $values.
     - repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
       targetRevision: main
