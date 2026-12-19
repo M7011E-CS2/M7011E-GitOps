@@ -59,6 +59,10 @@ prometheus:
     probeSelectorNilUsesHelmValues: false
     scrapeConfigSelectorNilUsesHelmValues: false
 
+    # 3.17.0 exits with code 139 (segfault) on this node. 3.13 is the LTS line.
+    image:
+      tag: v3.13.7
+
     retention: 7d
     # Delete the oldest data before the volume fills up.
     retentionSize: 4GB
