@@ -1,0 +1,26 @@
+image:
+  repository: ghcr.io/m7011e-cs2/demo-service
+  tag: "initial"
+env:
+  NODE_ENV: production
+  KEYCLOAK_ISSUER: https://keycloak.group-3-m7011e-ltu.se/realms/mappick
+  S3_ENDPOINT: http://rustfs.mappick.svc.cluster.local:9000
+  S3_PUBLIC_ENDPOINT: https://rustfs.group-3-m7011e-ltu.se
+  S3_REGION: eu-north-1
+  S3_BUCKET: demos
+ingress:
+  enabled: true
+  path: /api/demos
+secretEnv:
+  DATABASE_URL:
+    secretName: demo-service-db
+    key: DATABASE_URL
+  RABBITMQ_URL:
+    secretName: rabbitmq
+    key: url
+  S3_ACCESS_KEY:
+    secretName: demo-service-s3
+    key: accessKey
+  S3_SECRET_KEY:
+    secretName: demo-service-s3
+    key: secretKey

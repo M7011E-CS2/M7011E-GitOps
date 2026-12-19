@@ -1,0 +1,27 @@
+image:
+  repository: ghcr.io/m7011e-cs2/demo-parser-service
+  tag: "initial"
+env:
+  NODE_ENV: production
+  S3_ENDPOINT: http://rustfs.mappick.svc.cluster.local:9000
+  S3_REGION: eu-north-1
+  S3_BUCKET: demos
+ingress:
+  enabled: false
+resources:
+  requests:
+    cpu: 100m
+    memory: 768Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+secretEnv:
+  RABBITMQ_URL:
+    secretName: demo-parser-rabbitmq
+    key: url
+  S3_ACCESS_KEY:
+    secretName: demo-parser-s3
+    key: accessKey
+  S3_SECRET_KEY:
+    secretName: demo-parser-s3
+    key: secretKey
