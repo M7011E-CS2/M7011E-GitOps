@@ -41,6 +41,22 @@ ingress:
     clusterIssuer: ""                 # empty = no cert-manager annotation; the shared Certificate requests it
     secretName: cs2-tls               # secret written by charts/certificate
 
+# Caller identity from the gateway (Traefik). See README "Edge identity".
+identity:
+  # Remove X-Steam64-Id sent by the client. Keep this on for every service:
+  # the shared auth guard must never see a header the gateway didn't set.
+  stripHeaders: true
+  # Ask user-service for the caller's Steam ID, and add it as X-Steam64-Id. Only for services that need it.
+  enrich: false
+  # The Service name of user-service in the same namespace.
+  service: user-service
+
+# Only Traefik may open connections to the pods (blocks other pods from faking headers).
+networkPolicy:
+  enabled: true
+  # Extra allowed sources, in NetworkPolicy "from" format.
+  extraFrom: []
+
 probes:
   path: /health
   liveness:
