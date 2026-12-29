@@ -5,12 +5,17 @@ env:
   NODE_ENV: production
   KEYCLOAK_ISSUER: https://keycloak.group-3-m7011e-ltu.se/realms/mappick
   S3_ENDPOINT: http://rustfs.mappick.svc.cluster.local:9000
+  # Browsers upload through this address. RustFS 1.0.7 serves the S3 API on its console
+  # port too (signed PUT/GET and CORS tested), like the profile pictures.
   S3_PUBLIC_ENDPOINT: https://rustfs.group-3-m7011e-ltu.se
   S3_REGION: eu-north-1
-  S3_BUCKET: demos
+  S3_BUCKET: cs2-demos
 ingress:
   enabled: true
   path: /api/demos
+# Traefik asks user-service for the caller's Steam ID (README "Edge identity").
+identity:
+  enrich: true
 secretEnv:
   DATABASE_URL:
     secretName: demo-service-db

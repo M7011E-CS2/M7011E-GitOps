@@ -174,6 +174,16 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
 | `recommendation-service` | `ghcr.io/m7011e-cs2/recommendation-service` | none (no ingress yet) | 3000 | `/health` |
 
+## Manual cluster settings (not managed by Argo CD)
+
+- **Dead-letter expiry:** failed messages are kept 7 days, then deleted (a failed
+  `demo.parsed` contains stats for every player in a demo).
+  `rabbitmqctl set_policy dlq-expiry '^mappick\.dead-letters$' '{"message-ttl":604800000}' --apply-to queues`
+- **Upload timeout:** Traefik cuts off requests after 60 s by default, too short for a 500 MB
+  demo. `/var/lib/rancher/k3s/server/manifests/traefik-config.yaml` raises `readTimeout` to 600 s.
+- **demo-parser RabbitMQ user:** `demo_parser`, limited to `mappick.events`, `mappick.dlx`,
+  `mappick.dead-letters` and queues starting with `demo-parser-service.`.
+
 ## Edge identity
 
 Some services need the caller's Steam64 ID, which only user-service knows. Traefik can ask user-service for it and add it to the request as `X-Steam64-Id`. The header is missing when the caller has no linked Steam ID.

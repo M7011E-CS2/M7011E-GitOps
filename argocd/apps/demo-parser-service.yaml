@@ -1,5 +1,5 @@
-# Argo CD Application for user-service.
-# Renders the generic chart with deploy/values/user-service.yaml into namespace mappick.
+# Argo CD Application for demo-parser-service.
+# Renders the generic chart with values/demo-parser-service.yaml into namespace mappick.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -13,7 +13,7 @@ spec:
   source:
     repoURL: https://github.com/M7011E-CS2/M7011E-GitOps.git
     targetRevision: main
-    path: charts/demo-parser-service
+    path: charts/nest-service
     helm:
       releaseName: demo-parser-service
       # Relative to the chart path above
