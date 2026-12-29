@@ -26,7 +26,7 @@ argocd/
     certificate.yaml       -> charts/certificate
 charts/
   nest-service/          Generic Helm chart shared by every service
-                         (Deployment, Service, Ingress, Traefik Middleware).
+                         (Deployment, Service, Ingress, Traefik Middlewares, NetworkPolicy).
   postgres/              Shared PostgreSQL 17 (StatefulSet + headless Service + init script).
   rabbitmq/              Shared RabbitMQ broker (StatefulSet + headless Service + dashboard Ingress).
   keycloak/              Keycloak (Deployment + Service + Ingress, stores its data in Postgres).
@@ -151,7 +151,12 @@ Each service is the same chart rendered with its own values file. The Helm relea
 | `ingress.tls.secretName`   | `cs2-tls`                     | Shared certificate from `charts/certificate`                                       |
 | `ingress.tls.clusterIssuer`| `""`                          | Leave empty, because the shared Certificate requests the cert          |
 | `probes.path`              | `/health`                     | Used by both liveness and readiness probes                            |
-| `resources`                | 50m/128Mi req, 500m/256Mi lim |                                                                       |
+| `identity.stripHeaders`    | `true`                        | Removes `X-Steam64-Id` sent by the client. Keep it on, see [Edge identity](#edge-identity) |
+| `identity.enrich`          | `false`                       | Adds the caller's Steam ID as `X-Steam64-Id`                          |
+| `identity.service`         | `user-service`                | Service that is asked for the Steam ID                                |
+| `networkPolicy.enabled`    | `true`                        | Only Traefik may connect to the pods                                  |
+| `networkPolicy.extraFrom`  | `[]`                          | Extra allowed sources, in NetworkPolicy `from` format                 |
+| `resources`                | 50m/192Mi req, 500m/256Mi lim |                                                                       |
 
 Every pod is hardened by default. It runs as non-root (uid 1000, the `node` user), with a read-only root filesystem (a writable `/tmp` emptyDir is mounted), all capabilities dropped, the RuntimeDefault seccomp profile, and no service account token. Apps must be able to run under these limits.
 
@@ -168,6 +173,71 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | `frontend`     | `ghcr.io/m7011e-cs2/frontend`      | `/`           | 8080 | `/`          |
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
 | `recommendation-service` | `ghcr.io/m7011e-cs2/recommendation-service` | none (no ingress yet) | 3000 | `/health` |
+
+## Edge identity
+
+Some services need the caller's Steam64 ID, which only user-service knows. Traefik can ask user-service for it and add it to the request as `X-Steam64-Id`. The header is missing when the caller has no linked Steam ID.
+
+Only the Steam ID travels as a header. Services still get the user's identity (`sub`) from the token, which they verify themselves.
+
+Traefik runs these middlewares on each Ingress, in this order:
+
+| # | Middleware                 | What it does                                                              | When                                  |
+| - | -------------------------- | ------------------------------------------------------------------------- | ------------------------------------- |
+| 1 | `<service>-strip-identity` | Removes any `X-Steam64-Id` the client sent                                | `identity.stripHeaders` (default on)  |
+| 2 | `<service>-identity`       | Asks user-service (`/internal/identity`) and adds the real `X-Steam64-Id` | `identity.enrich` (default off)       |
+| 3 | `<service>-strip-prefix`   | Removes the path prefix                                                   | `ingress.stripPrefix` (default on)    |
+
+The order matters: if stripping ran after step 2, it would remove the real header too.
+
+**Keep `identity.stripHeaders: true` for every service**, also those that don't use the Steam ID. All services share the same auth guard, and it must never see a header that Traefik didn't set. Otherwise a browser could send someone else's Steam ID. The chart refuses to render `enrich: true` with `stripHeaders: false`.
+
+### Turn on enrichment for a service
+
+1. Make sure user-service is deployed with its `/internal/identity` route. Traefik treats every non-2xx answer as "deny", so without the route (404) **every** request to the service is rejected.
+2. Set `identity.enrich: true` in `values/<service>.yaml`.
+3. In the app repo (M7011E-MapPicker), use `AuthModule.forRoot({ gatewayIdentity: true })` in the service, so it reads the header.
+
+From then on the service depends on user-service: if user-service is down, its requests fail too. That is why user-service runs two replicas.
+
+### NetworkPolicies
+
+Stripping only helps if all traffic goes through Traefik. Each service therefore has a NetworkPolicy that lets only the Traefik pods in `kube-system` connect, and only to the `http` port. Outgoing traffic is not limited.
+
+To let something else in, add it to `networkPolicy.extraFrom` in the service's values file. For example, Prometheus:
+
+```yaml
+networkPolicy:
+  extraFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+```
+
+Only add sources you trust: they bypass Traefik, so they can send any `X-Steam64-Id`.
+
+If pods stop being `Ready` after a policy change, the policy may be blocking the health probes, which come from the node. Add the node's address range as an `ipBlock` in `extraFrom`.
+
+### Test it on the live cluster
+
+The first test needs demo-service deployed with enrichment on.
+
+```sh
+# A fake header must be removed: expect 409 (no Steam ID), not a demo created as that player.
+# TOKEN_WITHOUT_STEAM = access token of a user with no linked Steam ID.
+curl -X POST https://cs2.group-3-m7011e-ltu.se/api/demos \
+  -H "Authorization: Bearer $TOKEN_WITHOUT_STEAM" \
+  -H "X-Steam64-Id: 76561198000000000" \
+  -H "Content-Type: application/json" -d '{"size": 2048}'
+
+# Pods inside the cluster must not reach a service directly: expect a timeout or "connection refused".
+# Any HTTP response means the policy isn't working.
+kubectl -n mappick run nettest --rm -it --image=curlimages/curl --restart=Never -- \
+  curl -m 5 http://stats-service.mappick.svc.cluster.local/health
+```
 
 ## Shared components
 

@@ -4,6 +4,7 @@
 image:
   repository: ghcr.io/m7011e-cs2/user-service
   tag: "cd1e9313583f81be440b714389c3f2ade8075123"
+replicaCount: 2   # demo-service requests will ask user-service for the caller's Steam ID
 env:
   NODE_ENV: production
   KEYCLOAK_ISSUER: https://keycloak.group-3-m7011e-ltu.se/realms/mappick
