@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/m7011e-cs2/demo-parser-service
-  tag: "initial"
+  tag: "484feff18332a7d52df19070eceedea815aa1ccc"
 env:
   NODE_ENV: production
   S3_ENDPOINT: http://rustfs.mappick.svc.cluster.local:9000

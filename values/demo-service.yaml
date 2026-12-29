@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/m7011e-cs2/demo-service
-  tag: "initial"
+  tag: "484feff18332a7d52df19070eceedea815aa1ccc"
 env:
   NODE_ENV: production
   KEYCLOAK_ISSUER: https://keycloak.group-3-m7011e-ltu.se/realms/mappick
