@@ -57,6 +57,11 @@ networkPolicy:
   # Extra allowed sources, in NetworkPolicy "from" format.
   extraFrom: []
 
+# The writable /tmp (the root filesystem is read-only). Empty = no limit.
+# Set a limit for services that write large files there, e.g. "3Gi".
+tmp:
+  sizeLimit: ""
+
 probes:
   path: /health
   liveness:
