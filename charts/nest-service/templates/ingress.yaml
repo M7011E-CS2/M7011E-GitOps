@@ -1,6 +1,17 @@
 {{- if .Values.ingress.enabled }}
 {{- $fullname := include "nest-service.fullname" . }}
 {{- $stripPrefix := and .Values.ingress.stripPrefix (eq .Values.ingress.className "traefik") }}
+{{- $traefik := eq .Values.ingress.className "traefik" }}
+{{- $middlewares := list }}
+{{- if and $traefik .Values.identity.stripHeaders }}
+{{- $middlewares = append $middlewares (printf "%s-%s-strip-identity@kubernetescrd" .Release.Namespace $fullname) }}
+{{- end }}
+{{- if and $traefik .Values.identity.enrich }}
+{{- $middlewares = append $middlewares (printf "%s-%s-identity@kubernetescrd" .Release.Namespace $fullname) }}
+{{- end }}
+{{- if $stripPrefix }}
+{{- $middlewares = append $middlewares (printf "%s-%s-strip-prefix@kubernetescrd" .Release.Namespace $fullname) }}
+{{- end }}
 {{- if $stripPrefix }}
 # Traefik middleware: /api/users/health -> /health before it reaches the pod.
 apiVersion: traefik.io/v1alpha1
@@ -26,9 +37,9 @@ metadata:
     # cert-manager sees this and requests a Let's Encrypt certificate
     cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer }}
     {{- end }}
-    {{- if $stripPrefix }}
-    # Format: <namespace>-<middleware name>@kubernetescrd
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ $fullname }}-strip-prefix@kubernetescrd
+    {{- if $middlewares }}
+    # Run in this order: strip the client's X-Steam64-Id, add the real one, strip the path prefix.
+    traefik.ingress.kubernetes.io/router.middlewares: {{ join "," $middlewares }}
     {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}

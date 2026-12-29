@@ -1,0 +1,37 @@
+{{- if and .Values.ingress.enabled (eq .Values.ingress.className "traefik") }}
+{{- $fullname := include "nest-service.fullname" . }}
+{{- if and .Values.identity.enrich (not .Values.identity.stripHeaders) }}
+{{- fail "identity.enrich requires identity.stripHeaders" }}
+{{- end }}
+{{- if .Values.identity.stripHeaders }}
+# Removes X-Steam64-Id sent by the client. An empty value tells Traefik to delete the header.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $fullname }}-strip-identity
+  labels:
+    {{- include "nest-service.labels" . | nindent 4 }}
+spec:
+  headers:
+    customRequestHeaders:
+      X-Steam64-Id: ""
+{{- end }}
+{{- if .Values.identity.enrich }}
+---
+# Asks user-service for the caller's Steam ID. Its X-Steam64-Id answer header is added to the request.
+# user-service always answers 200; logging in is still checked by the service's own guard.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $fullname }}-identity
+  labels:
+    {{- include "nest-service.labels" . | nindent 4 }}
+spec:
+  forwardAuth:
+    address: http://{{ .Values.identity.service }}.{{ .Release.Namespace }}.svc.cluster.local/internal/identity
+    authRequestHeaders:
+      - Authorization
+    authResponseHeaders:
+      - X-Steam64-Id
+{{- end }}
+{{- end }}
