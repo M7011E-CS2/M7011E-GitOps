@@ -5,7 +5,7 @@ env:
   NODE_ENV: production
   S3_ENDPOINT: http://rustfs.mappick.svc.cluster.local:9000
   S3_REGION: eu-north-1
-  S3_BUCKET: demos
+  S3_BUCKET: cs2-demos
 ingress:
   enabled: false
 resources:
@@ -15,6 +15,9 @@ resources:
   limits:
     cpu: "1"
     memory: 1Gi
+# A .dem.zst up to 500 MB plus up to 1.5 GiB unpacked. Above this, Kubernetes evicts the pod.
+tmp:
+  sizeLimit: 3Gi 
 secretEnv:
   RABBITMQ_URL:
     secretName: demo-parser-rabbitmq
