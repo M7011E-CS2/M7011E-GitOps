@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/m7011e-cs2/demo-parser-service
-  tag: "484feff18332a7d52df19070eceedea815aa1ccc"
+  tag: "3009fc3d23af1e5f7ee6eb9849617e828d25eae6"
 env:
   NODE_ENV: production
   S3_ENDPOINT: http://rustfs.mappick.svc.cluster.local:9000
@@ -17,7 +17,7 @@ resources:
     memory: 1Gi
 # A .dem.zst up to 500 MB plus up to 1.5 GiB unpacked. Above this, Kubernetes evicts the pod.
 tmp:
-  sizeLimit: 3Gi 
+  sizeLimit: 3Gi
 secretEnv:
   RABBITMQ_URL:
     secretName: demo-parser-rabbitmq
