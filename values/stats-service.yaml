@@ -4,7 +4,7 @@
 # (No blank lines: yq rewrites the file on each bump and would remove them.)
 image:
   repository: ghcr.io/m7011e-cs2/stats-service
-  tag: "3009fc3d23af1e5f7ee6eb9849617e828d25eae6"
+  tag: "32c4dc4d298ea81279651147086adddc548f7af9"
 env:
   NODE_ENV: production
   # Keycloak realm that issues the users' tokens (checked by the shared JWT guard).
