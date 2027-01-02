@@ -30,6 +30,8 @@ databases:
     secretName: stats-service-db
   - name: demo_service
     secretName: demo-service-db
+  - name: friend_service
+    secretName: friend-service-db
 
 # Kubernetes does not allow changing volumeClaimTemplates on an existing
 # StatefulSet, so changing this makes the sync fail. Resize the PVC by hand instead.

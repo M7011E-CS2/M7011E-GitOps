@@ -18,6 +18,7 @@ argocd/
     frontend.yaml          -> charts/nest-service + values/frontend.yaml
     user-service.yaml      -> charts/nest-service + values/user-service.yaml
     recommendation-service.yaml -> charts/nest-service + values/recommendation-service.yaml
+    friend-service.yaml    -> charts/nest-service + values/friend-service.yaml
     postgres.yaml          -> charts/postgres
     rabbitmq.yaml          -> charts/rabbitmq
     keycloak.yaml          -> charts/keycloak
@@ -97,6 +98,7 @@ Secrets are created by hand in the `mappick` namespace and must exist before the
 | `redis`           | `password`, `url`          | Redis password (`password`), leetify-service and recommendation-service (`url`) |
 | `leetify-api`     | `apiKey`                   | leetify-service. Key from https://leetify.com/app/developer. **leetify-service won't start without it.** |
 | `stats-service-db` | `password`, `DATABASE_URL` | stats-service (`DATABASE_URL`). Create the database by hand too, see below. |
+| `friend-service-db` | `password`, `DATABASE_URL` | friend-service (`DATABASE_URL`). Create the database by hand too, see below. |
 | `ghcr-pull` (optional) | docker-registry       | Only if the GHCR packages are private. Set `imagePullSecrets` |
 
 ```sh
@@ -115,6 +117,10 @@ kubectl -n mappick create secret generic leetify-api \
 kubectl -n mappick create secret generic stats-service-db \
   --from-literal=password='<stats_service password>' \
   --from-literal=DATABASE_URL='postgresql://stats_service:<stats_service password>@postgres.mappick.svc.cluster.local:5432/stats_service'
+
+kubectl -n mappick create secret generic friend-service-db \
+  --from-literal=password='<friend_service password>' \
+  --from-literal=DATABASE_URL='postgresql://friend_service:<friend_service password>@postgres.mappick.svc.cluster.local:5432/friend_service'
 
 kubectl -n mappick create secret generic redis \
   --from-literal=password='<redis password>' \
@@ -173,6 +179,7 @@ helm template user-service charts/nest-service -f values/user-service.yaml -n ma
 | `frontend`     | `ghcr.io/m7011e-cs2/frontend`      | `/`           | 8080 | `/`          |
 | `user-service` | `ghcr.io/m7011e-cs2/user-service`  | `/api/users` (prefix stripped) | 3000 | `/health` |
 | `recommendation-service` | `ghcr.io/m7011e-cs2/recommendation-service` | none (no ingress yet) | 3000 | `/health` |
+| `friend-service` | `ghcr.io/m7011e-cs2/friend-service` | `/api/friends` (prefix stripped) | 3000 | `/health` |
 
 ## Manual cluster settings (not managed by Argo CD)
 
