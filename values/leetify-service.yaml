@@ -4,7 +4,7 @@
 # (No blank lines: yq rewrites the file on each bump and would remove them.)
 image:
   repository: ghcr.io/m7011e-cs2/leetify-service
-  tag: "c5dd9e18a615271692defa24afeb050662fb8a84"
+  tag: "3d0a31defadcf6d2841d83b6f34730e86222b1a8"
 env:
   NODE_ENV: production
   LEETIFY_BASE_URL: https://api-public.cs-prod.leetify.com

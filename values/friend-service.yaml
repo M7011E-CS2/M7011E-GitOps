@@ -4,7 +4,7 @@
 # (No blank lines: yq rewrites the file on each bump and would remove them.)
 image:
   repository: ghcr.io/m7011e-cs2/friend-service
-  tag: "initial"
+  tag: "3d0a31defadcf6d2841d83b6f34730e86222b1a8"
 env:
   NODE_ENV: production
   # Keycloak realm that issues the users' tokens (checked by the shared JWT guard).
